@@ -325,33 +325,33 @@ func sync_player_instances():
 	assign_player_devices()
 
 
-# Assign each player's input source and haptics device based on player_count.
-#   1-player: player 1 uses ANY (keyboard/mouse AND controller both drive it).
-#   2-player: each human slot uses the device chosen on the setup screen
-#             (player_devices). CPU player 2 is driven by AiInput.
+# Assign each player's input source and haptics device.
+#   One human (1-player, or with a CPU partner): player 1 uses ANY, so keyboard/mouse
+#     AND any controller all drive it. There is no setup screen to pick a device on.
+#   Two humans: each uses the device chosen on the setup screen (player_devices).
 # Haptics only fire on gamepads: a keyboard slot maps to device 0 (harmless, no
 # rumble), otherwise the slot's own gamepad id.
 func assign_player_devices():
 	var player_one = get_primary_player()
 
-	if player_count == 2:
-		var p1_device = player_devices[0]
-		player_one.input = PlayerInput.new(PlayerInput.Mode.SPECIFIC, p1_device)
-		player_one.haptics_device = _haptics_device_for(p1_device)
-
-		if player_two != null:
-			if player_two_is_cpu:
-				player_two.input = AiInput.new()
-				player_two.haptics_device = 0
-			else:
-				var p2_device = player_devices[1]
-				player_two.input = PlayerInput.new(PlayerInput.Mode.SPECIFIC, p2_device)
-				player_two.haptics_device = _haptics_device_for(p2_device)
-			player_two.player_tint = constants.PLAYER_2_TINT
-			player_two.apply_tint()
+	if player_count == 2 and not player_two_is_cpu:
+		player_one.input = PlayerInput.new(PlayerInput.Mode.SPECIFIC, player_devices[0])
+		player_one.haptics_device = _haptics_device_for(player_devices[0])
 	else:
 		player_one.input = PlayerInput.new(PlayerInput.Mode.ANY)
 		player_one.haptics_device = 0
+
+	if player_two == null:
+		return
+
+	if player_two_is_cpu:
+		player_two.input = AiInput.new()
+		player_two.haptics_device = 0
+	else:
+		player_two.input = PlayerInput.new(PlayerInput.Mode.SPECIFIC, player_devices[1])
+		player_two.haptics_device = _haptics_device_for(player_devices[1])
+	player_two.player_tint = constants.PLAYER_2_TINT
+	player_two.apply_tint()
 
 
 # Gamepad id to use for haptics for a given input device. Keyboard has no rumble,
