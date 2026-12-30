@@ -1,7 +1,7 @@
 # Avenger Sharks — working notes for Claude
 
 2D twin-stick shooter in **Godot 4.8** (GL Compatibility renderer). Ships on
-Steam, itch.io, and web. Author: Tristan Greaves.
+Steam. Author: Tristan Greaves.
 
 ## Verifying changes (no CI — validate locally)
 

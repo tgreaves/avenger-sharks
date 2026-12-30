@@ -1,6 +1,6 @@
 # Changelog
 
-# 1.4.0 (2026-xx-xx)
+# 1.4.0 (2026-12-30)
 
 * Gameplay:
 	* BOSS WAVES! Every fifth wave (from wave 5) is a showdown with a giant boss.
@@ -28,7 +28,6 @@
 	* Fixed a crash at wave end if the survival timer expired with no enemies on screen.
 	* OPTIONS: fixed the oversized ENABLE HAPTICS button (a stray line break made its row taller 
 	  than the others).
-	* Fixed a crash when a boss projectile struck the boss room's exit marker.
 	* Dying mid-SWIM SURGE no longer sends the shark flying through walls.
 	* FISH AFFINITY could stop FISH FRENZY from ever triggering again if enough fish were already 
 	  held.

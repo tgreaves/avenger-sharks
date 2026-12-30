@@ -1,6 +1,6 @@
 extends Node
 
-const GAME_VERSION = "1.4.0-beta"
+const GAME_VERSION = "1.4.0"
 
 # Developer settings.
 const DEV_DELAY_ON_START = false

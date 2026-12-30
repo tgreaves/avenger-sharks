@@ -22,8 +22,6 @@ Mouse and keys: WASD (or AZERTY equivalent) with the mouse to aim and fire.  Hit
 
 Releases are available for Windows, Mac and Linux.
 
-itch.io: https://mewcenary.itch.io/avenger-sharks
-
 Steam: https://store.steampowered.com/app/2398980/Avenger_Sharks/
 
 # Credits
