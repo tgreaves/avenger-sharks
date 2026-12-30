@@ -4,40 +4,41 @@
 
 * Gameplay:
 	* BOSS WAVES! Every fifth wave (from wave 5) is a showdown with a giant boss.
-		* The fight takes place in a sealed, single-screen room: swim in from the bottom, the door closes behind you, and it's you versus the boss.
-		* The boss is a random giant enemy with its own fun title (e.g. MR. RATTLEBONES, THE QUEEN BEE) and a themed attack style. It materialises with a spawn-in effect, and its name is announced as it swims in ("<NAME> IS HERE!").
-		* Varied bullet-hell attacks: rotating spirals, curving spirals, shotgun blasts and walls-with-a-gap to dodge through.
-		* CHARGE attack: some bosses rear back with a vibrating tell, then lunge across the whole room at where you were standing — move to dodge it. The lunge barrels straight through you (contact still hurts) and only stops when it slams a wall.
-		* HOMING SEEKERS: bosses can launch colourful homing missiles that curve after you and burst in a small explosion when they die — juke to shake them, or shoot them down (from a safe distance, as they still go off).
-		* Bosses now ENRAGE at 25% health — turning red with an angry flex and firing noticeably faster for the rest of the fight. The whole fight also opens at a brisker pace.
-		* Some boss fights also send in 'add' enemies to keep you busy. These now erupt from the boss and are flung out toward the sharks, and always match the boss's own kind — a giant bee sends a bee swarm, a skeleton lord sends skeletons.
-		* Defeat the boss for a big score bonus and a full heal; later bosses are tougher.
-		* Because beating a boss fully heals both sharks, the HEAL ME upgrade is no longer offered on the upgrade screen right after a boss wave (it would be wasted).
+		* The fight takes place in a sealed, single-screen room: swim in from the bottom, the door 
+		  closes behind you, and it's you versus the boss.
+		* Varied bullet-hell attacks: rotating spirals, curving spirals, shotgun blasts and
+		  walls-with-a-gap to dodge through.
+		* Other mechanics: CHARGE attacks, HOMING SEEKERS, ENRAGE and 'adds'.
 	* LOCAL TWO-PLAYER CO-OP! A second shark can join on a gamepad, or be computer-controlled.
 		* Shared zoom-to-fit camera that keeps both sharks in view.
 		* Each player has their own energy, FISH FRENZY, power-ups, score and upgrades.
 		* Both players choose their between-wave upgrade at the same time.
-		* A downed player sits out the rest of the wave and returns next wave; game over only when both are down.
+		* A downed player sits out the rest of the wave and returns next wave; game over only when 
+		  both are down.
 		* Optional CPU-controlled second player.
-		* Two-player device setup screen: each player presses a button to claim their controller (or keyboard + mouse) before the game starts.
-		* Separate high scores for each mode: 1 player, 2 players, and 2 players (CPU).
-		* Co-op fairness pass: each shark's own BIG SPRAY and DOMINANT DINO upgrades now apply to that shark, artillery strikes and circling enemies target either player, and the low-energy / feeding-frenzy music reacts to both sharks.
 	* Sharks now swim in from off-screen through the arena's bottom door at the start of every wave.
-	* Enemies now spawn while the sharks are still swimming into position; the opening wave's surrounding enemies now form up around where the sharks come to rest.
+	* Enemies now spawn while the sharks are still swimming into position; the opening wave's 
+	  surrounding enemies now form up around where the sharks come to rest.
 * Bug fixes:
 	* PACIFIST mode: fish counter failed to update at wave start due to a misspelt game mode check.
-	* GRENADE fire rate no longer carries over from a previous game; grenade delay is now reset at the start of each new game.
+	* GRENADE fire rate no longer carries over from a previous game; grenade delay is now reset at
+	  the start of each new game.
 	* Fixed a crash at wave end if the survival timer expired with no enemies on screen.
-	* OPTIONS: fixed the oversized ENABLE HAPTICS button (a stray line break made its row taller than the others).
+	* OPTIONS: fixed the oversized ENABLE HAPTICS button (a stray line break made its row taller 
+	  than the others).
 	* Fixed a crash when a boss projectile struck the boss room's exit marker.
-	* Steam: fixed a startup error caused by a callback GodotSteam no longer provides.
 	* Dying mid-SWIM SURGE no longer sends the shark flying through walls.
-	* FISH AFFINITY could stop FISH FRENZY from ever triggering again if enough fish were already held.
-	* Enemies now get slightly faster each wave (2% per wave, up to 25%), as was always intended; a calculation error meant their speed never changed.
+	* FISH AFFINITY could stop FISH FRENZY from ever triggering again if enough fish were already 
+	  held.
+	* Enemies now get slightly faster each wave (2% per wave, up to 25%), as was always intended; 
+	  a calculation error meant their speed never changed.
 	* The MAGNET upgrade no longer carries over into the next game.
 	* Screen shake no longer gets stuck on if a wave ends during a POLLUTION STRIKE explosion.
-	* A shark caught mid-SWIM SURGE (dash) when a wave ended could get stuck in the dash and fail to hunt the key; the dash is now cleared cleanly at wave end.
-	* Fixed controls becoming unresponsive for a whole wave if an enemy that spawned during the swim-in blocked or deflected a shark from reaching its start position (most easily hit on special waves like FEEL THE BUZZ that spawn enemies around the sharks).
+	* A shark caught mid-SWIM SURGE (dash) when a wave ended could get stuck in the dash and fail 
+	  to hunt the key; the dash is now cleared cleanly at wave end.
+	* Fixed controls becoming unresponsive for a whole wave if an enemy that spawned during the
+	  swim-in blocked or deflected a shark from reaching its start position.
+	* Controller D-pad now works for movement and choosing upgrades.
 * Platform:
 	* Godot upgrade to 4.8.stable.
 	* Steam: GodotSteam GDExtension upgraded to 4.24.

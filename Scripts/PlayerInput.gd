@@ -38,7 +38,9 @@ var mode: int = Mode.ANY
 var device_id: int = -1
 
 # SPECIFIC-mode tracked state.
+var _sources := {}  # action -> {input source: its state}
 var _strength := {}
+var _raw_strength := {}  # Before any deadzone, for stick vectors.
 var _pressed := {}
 var _just_pressed := {}
 
@@ -46,10 +48,7 @@ var _just_pressed := {}
 func _init(input_mode: int = Mode.ANY, id: int = -1):
 	mode = input_mode
 	device_id = id
-	for a in TRACKED_ACTIONS:
-		_strength[a] = 0.0
-		_pressed[a] = false
-		_just_pressed[a] = false
+	reset()
 
 
 # Whether this player owns the mouse (used for mouse aiming/firing). In ANY
@@ -75,13 +74,67 @@ func feed_event(event: InputEvent) -> void:
 	if not _event_is_mine(event):
 		return
 
+	# Held-key repeats carry no new information.
+	if event.is_echo():
+		return
+
+	var source = _event_source(event)
 	for a in TRACKED_ACTIONS:
 		if event.is_action(a):
-			var now_pressed = event.is_action_pressed(a)
-			if now_pressed and not _pressed[a]:
-				_just_pressed[a] = true
-			_strength[a] = event.get_action_strength(a)
-			_pressed[a] = now_pressed
+			# Remember each stick axis / button / key separately, so that stick jitter
+			# can't cancel a held D-pad direction on the same action.
+			_sources[a][source] = {
+				"strength": event.get_action_strength(a),
+				"raw": _raw_strength_of(event, a),
+				"pressed": event.is_action_pressed(a)
+			}
+			_combine_sources(a)
+
+
+func _event_source(event: InputEvent) -> String:
+	if event is InputEventJoypadMotion:
+		return "axis%d" % event.axis
+	if event is InputEventJoypadButton:
+		return "pad%d" % event.button_index
+	if event is InputEventMouseButton:
+		return "mouse%d" % event.button_index
+	if event is InputEventKey:
+		return "key%d" % event.physical_keycode
+	return "other"
+
+
+# How far an input is pushed toward an action (0-1), before any deadzone.
+func _raw_strength_of(event: InputEvent, action: String) -> float:
+	if event is InputEventJoypadMotion:
+		for binding in InputMap.action_get_events(action):
+			if binding is InputEventJoypadMotion and binding.axis == event.axis:
+				return clamp(event.axis_value * sign(binding.axis_value), 0.0, 1.0)
+		return 0.0
+	return 1.0 if event.is_pressed() else 0.0
+
+
+func _combine_sources(action: String) -> void:
+	var was_pressed = _pressed[action]
+	_strength[action] = 0.0
+	_raw_strength[action] = 0.0
+	_pressed[action] = false
+	for state in _sources[action].values():
+		_strength[action] = max(_strength[action], state["strength"])
+		_raw_strength[action] = max(_raw_strength[action], state["raw"])
+		_pressed[action] = _pressed[action] or state["pressed"]
+	if _pressed[action] and not was_pressed:
+		_just_pressed[action] = true
+
+
+# Forget everything held. Releases made while the game is paused are never seen, so
+# without this a direction let go of during a pause would stay held.
+func reset() -> void:
+	for a in TRACKED_ACTIONS:
+		_sources[a] = {}
+		_strength[a] = 0.0
+		_raw_strength[a] = 0.0
+		_pressed[a] = false
+		_just_pressed[a] = false
 
 
 # Per-frame update hook. Empty for device input (state comes from feed_event);
@@ -93,18 +146,37 @@ func update(_owner, _delta) -> void:
 func get_move_vector() -> Vector2:
 	if mode == Mode.ANY:
 		return Input.get_vector("left", "right", "up", "down")
-	var v = Vector2(_strength["right"] - _strength["left"], _strength["down"] - _strength["up"])
-	return v if v.length() <= 1.0 else v.normalized()
+	return _specific_vector("left", "right", "up", "down")
 
 
 func get_aim_vector() -> Vector2:
 	if mode == Mode.ANY:
 		return Input.get_vector("shoot_left", "shoot_right", "shoot_up", "shoot_down")
+	return _specific_vector("shoot_left", "shoot_right", "shoot_up", "shoot_down")
+
+
+# SPECIFIC-mode equivalent of Input.get_vector(): one circular deadzone on the raw
+# stick position. Applying the deadzone to each axis separately would slow diagonals
+# and snap shallow angles to the nearest axis.
+func _specific_vector(neg_x: String, pos_x: String, neg_y: String, pos_y: String) -> Vector2:
 	var v = Vector2(
-		_strength["shoot_right"] - _strength["shoot_left"],
-		_strength["shoot_down"] - _strength["shoot_up"]
+		_raw_strength[pos_x] - _raw_strength[neg_x], _raw_strength[pos_y] - _raw_strength[neg_y]
 	)
-	return v if v.length() <= 1.0 else v.normalized()
+	var deadzone = (
+		(
+			InputMap.action_get_deadzone(neg_x)
+			+ InputMap.action_get_deadzone(pos_x)
+			+ InputMap.action_get_deadzone(neg_y)
+			+ InputMap.action_get_deadzone(pos_y)
+		)
+		/ 4.0
+	)
+	var length = v.length()
+	if length <= deadzone:
+		return Vector2.ZERO
+	if length > 1.0:
+		return v / length
+	return v * inverse_lerp(deadzone, 1.0, length) / length
 
 
 func get_strength(action: String) -> float:

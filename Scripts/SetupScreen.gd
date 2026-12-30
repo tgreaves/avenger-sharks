@@ -6,7 +6,8 @@ extends Control
 # Flow:
 #   - Unclaimed device presses confirm -> takes the next free slot (P1 then P2).
 #   - A claimed device presses back -> leaves its slot.
-#   - Pressing back with no slots filled -> cancel, return to main menu.
+#   - Pressing back with no slots filled -> cancel, return to main menu. Escape does
+#     this even when only gamepads have joined.
 #   - Once both slots are filled, confirm/start begins the game.
 
 signal setup_confirmed(devices)   # [p1_device, p2_device] in slot order.
@@ -19,6 +20,7 @@ var slots = [null, null]
 
 func _ready():
 	set_process_input(false)
+	Input.joy_connection_changed.connect(func(_device, _connected): _refresh())
 
 
 # Reset to an empty lobby and start listening. Called by Main when the screen
@@ -56,13 +58,14 @@ func _handle_confirm(device):
 		# Filling the last slot doesn't auto-start; players confirm once more.
 
 
-# A device pressed back: leave its slot, or cancel if the lobby is empty.
+# A device pressed back: leave its slot, or cancel if the lobby is empty. A keyboard
+# that hasn't joined can always cancel, so Escape never does nothing.
 func _handle_back(device):
 	var index = slots.find(device)
 	if index != -1:
 		slots[index] = null
 		_refresh()
-	elif not _any_claimed():
+	elif device == PlayerInput.KEYBOARD_DEVICE or not _any_claimed():
 		setup_cancelled.emit()
 
 
@@ -99,14 +102,29 @@ func _is_back(event):
 	return false
 
 
-# Human-readable label for a claimed device.
+# Human-readable label for a claimed device. Pads that would read the same are numbered.
 func _device_label(device):
 	if device == PlayerInput.KEYBOARD_DEVICE:
 		return "KEYBOARD + MOUSE"
-	var pad_name = Input.get_joy_name(device)
-	if pad_name == "":
-		return "GAMEPAD " + str(device)
-	return pad_name.to_upper()
+
+	var pad_name = _pad_name(Input.get_joy_name(device), Input.get_joy_info(device))
+	var same_name = Input.get_connected_joypads().filter(
+		func(pad): return _pad_name(Input.get_joy_name(pad), Input.get_joy_info(pad)) == pad_name
+	)
+	if same_name.size() > 1:
+		return pad_name + " " + str(same_name.find(device) + 1)
+	return pad_name
+
+
+# On Windows, Xbox-type pads all report the generic "XInput Controller"; the model is
+# in raw_name. Steam Input hides the real pad behind a virtual one, so that name is no
+# help to players either.
+func _pad_name(joy_name: String, joy_info: Dictionary) -> String:
+	for candidate in [joy_name, str(joy_info.get("raw_name", ""))]:
+		var lower = candidate.strip_edges().to_lower()
+		if lower != "" and not lower.begins_with("xinput") and not "virtual" in lower:
+			return candidate.strip_edges().to_upper()
+	return "CONTROLLER"
 
 
 func _refresh():
@@ -117,8 +135,48 @@ func _refresh():
 		else:
 			status.text = _device_label(slots[i])
 
-	var hint = $CanvasLayer/Hint
+	$CanvasLayer/Hint.text = _hint_text()
+
+
+# Prompt naming the actual buttons on the devices in use.
+func _hint_text() -> String:
+	var claimed = slots.filter(func(device): return device != null)
+	if claimed.is_empty():
+		# Nobody has joined yet, so cover everything that is plugged in.
+		var available = Input.get_connected_joypads() + [PlayerInput.KEYBOARD_DEVICE]
+		return "PRESS " + _button_names(available, "back") + " TO CANCEL"
+
+	var prompts = []
 	if _both_claimed():
-		hint.text = "PRESS CONFIRM TO START   /   BACK TO LEAVE"
-	else:
-		hint.text = "BACK TO CANCEL"
+		prompts.append(_button_names(claimed, "confirm") + " TO START")
+	prompts.append(_button_names(claimed, "back") + " TO LEAVE")
+	if not PlayerInput.KEYBOARD_DEVICE in claimed:
+		prompts.append("ESC TO CANCEL")
+	return "PRESS " + "   /   ".join(prompts)
+
+
+# What the given devices call a button, without repeats, e.g. "A OR ENTER".
+func _button_names(devices: Array, button: String) -> String:
+	var names = []
+	for device in devices:
+		var button_name = _device_buttons(device)[button]
+		if not button_name in names:
+			names.append(button_name)
+	return " OR ".join(names)
+
+
+func _device_buttons(device) -> Dictionary:
+	if device == PlayerInput.KEYBOARD_DEVICE:
+		return {"confirm": "ENTER", "back": "ESC"}
+	return _pad_buttons(_pad_name(Input.get_joy_name(device), Input.get_joy_info(device)))
+
+
+# Godot's A / B are the bottom / right buttons, which other makers label differently.
+func _pad_buttons(pad_name: String) -> Dictionary:
+	for word in ["PS3", "PS4", "PS5", "PLAYSTATION", "DUALSHOCK", "DUALSENSE", "SONY"]:
+		if word in pad_name:
+			return {"confirm": "CROSS", "back": "CIRCLE"}
+	for word in ["NINTENDO", "SWITCH", "JOY-CON"]:
+		if word in pad_name:
+			return {"confirm": "B", "back": "A"}
+	return {"confirm": "A", "back": "B"}

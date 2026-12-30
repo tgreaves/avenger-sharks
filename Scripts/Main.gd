@@ -423,6 +423,7 @@ func main_menu():
 	$HUD/CanvasLayer/BossHealthBar.visible = false
 	$HUD.hide_boss_title()
 	$HUD.get_node("CanvasLayer/Score").visible = false
+	$HUD.get_node("CanvasLayer/Score2").visible = false
 	$HUD.get_node("CanvasLayer/Label").visible = true
 	$HUD.get_node("CanvasLayer/Label").text = ""
 	$HUD.get_node("CanvasLayer/EnemiesLeft").visible = false
@@ -553,6 +554,8 @@ func prepare_for_wave():
 
 	# Take over camera control for gameplay.
 	get_coop_camera().activate()
+	# A previous boss wave may have left it locked on the boss room.
+	get_coop_camera().unlock()
 	get_coop_camera().global_position = $Player.position
 	# Don't carry over a zoom-out from the end of the last wave.
 	get_coop_camera().zoom = Vector2.ONE * constants.CAMERA_DEFAULT_ZOOM
@@ -1939,6 +1942,9 @@ func _on_main_menu_exit_game_pressed():
 
 
 func _on_pause_menu_unpause_game_pressed():
+	for player in get_players():
+		player.input.reset()
+
 	game_status = game_status_before_pause
 	$PauseMenu.get_node("CanvasLayer").visible = false
 

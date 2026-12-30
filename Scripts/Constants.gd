@@ -1,13 +1,13 @@
 extends Node
 
-const GAME_VERSION = "1.4.0-alpha"
+const GAME_VERSION = "1.4.0-beta"
 
 # Developer settings.
 const DEV_DELAY_ON_START = false
 const DEV_LOGGING = false
 const DEV_LOG_WAVE_DESIGN = false
 const DEV_ALLOW_CHEATS = false
-const DEV_SKIP_INTRO = true
+const DEV_SKIP_INTRO = false
 const DEV_START_GAME_IMMEDIATELY = false
 const DEV_STEAM_TESTING = false
 const DEV_SPAWN_ENEMY_COUNT = 0
