@@ -18,6 +18,7 @@ func load_config():
 		config.set_value("config", "music_volume", 1.0)
 		config.set_value("config", "effects_volume", 1.0)
 		config.set_value("config", "enable_haptics", false)
+		config.set_value("config", "camera_mode", constants.CAMERA_MODE_FOLLOW)
 
 
 func save_config():

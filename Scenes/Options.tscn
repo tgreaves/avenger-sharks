@@ -65,6 +65,23 @@ theme_override_fonts/font = ExtResource("2_2d14t")
 theme_override_font_sizes/font_size = 64
 text = "FULL SCREEN"
 
+[node name="CameraModeContainer" type="HBoxContainer" parent="CanvasLayer/OptionsContainer"]
+layout_mode = 2
+
+[node name="CameraModeLabel" type="Label" parent="CanvasLayer/OptionsContainer/CameraModeContainer"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_fonts/font = ExtResource("2_2d14t")
+theme_override_font_sizes/font_size = 64
+text = "CAMERA MODE"
+
+[node name="CameraModeSetting" type="Button" parent="CanvasLayer/OptionsContainer/CameraModeContainer"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_fonts/font = ExtResource("2_2d14t")
+theme_override_font_sizes/font_size = 64
+text = "FOLLOW"
+
 [node name="MasterVolumeContainer" type="HBoxContainer" parent="CanvasLayer/OptionsContainer"]
 layout_mode = 2
 
@@ -150,6 +167,7 @@ shortcut = SubResource("Shortcut_4bbha")
 text = "RETURN"
 
 [connection signal="pressed" from="CanvasLayer/OptionsContainer/ScreenModeContainer/ScreenModeSetting" to="." method="_on_screen_mode_button_pressed"]
+[connection signal="pressed" from="CanvasLayer/OptionsContainer/CameraModeContainer/CameraModeSetting" to="." method="_on_camera_mode_button_pressed"]
 [connection signal="value_changed" from="CanvasLayer/OptionsContainer/MasterVolumeContainer/MasterVolumeSetting" to="." method="_on_master_volume_setting_value_changed"]
 [connection signal="value_changed" from="CanvasLayer/OptionsContainer/MusicVolumeContainer/MusicVolumeSetting" to="." method="_on_music_volume_setting_value_changed"]
 [connection signal="value_changed" from="CanvasLayer/OptionsContainer/EffectsVolumeContainer/EffectsVolumeSetting" to="." method="_on_effects_volume_setting_value_changed"]

@@ -36,6 +36,11 @@ const CAMERA_PLAYER_MARGIN = 700.0          # World-units of padding around play
 const CAMERA_POSITION_LERP = 5.0            # Higher = snappier follow.
 const CAMERA_ZOOM_LERP = 4.0                # Higher = snappier zoom.
 
+# CAMERA MODE option. FOLLOW tracks the sharks; ARENA holds the whole arena on screen.
+const CAMERA_MODE_FOLLOW = "FOLLOW"
+const CAMERA_MODE_ARENA = "ARENA"
+const CAMERA_ARENA_RECT = Rect2(0, 0, 5300, 2720)   # World area shown in ARENA mode.
+
 # Player identity tints (applied via the shark sprites' self_modulate, so they
 # compose with the transient modulate effects for power-pellet / damage).
 # Player 1 is untinted (natural colour); player 2 gets a distinct cast.
@@ -70,8 +75,9 @@ const PLAYER_LOW_ENERGY_BLINK = 30
 const PLAYER_SPEED = 800
 const PLAYER_SPEED_POWERUP_INCREASE = 25
 const PLAYER_SPEED_ESCAPING = 1200
-# Wave end: how far past the exit sharks keep swimming, to be clear of the screen.
-const EXIT_SWIM_OFF_DISTANCE = 300.0
+# Wave end: how far past the exit sharks keep swimming, to be clear of the screen
+# (CAMERA MODE: ARENA shows the most space above the exit).
+const EXIT_SWIM_OFF_DISTANCE = 450.0
 # How close the following shark gets to the key-holder before it stops (co-op
 # wave-end), so it doesn't jitter on top of the holder at the door.
 const FOLLOW_STOP_DISTANCE = 250.0

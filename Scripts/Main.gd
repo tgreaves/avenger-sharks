@@ -554,11 +554,8 @@ func prepare_for_wave():
 
 	# Take over camera control for gameplay.
 	get_coop_camera().activate()
-	# A previous boss wave may have left it locked on the boss room.
-	get_coop_camera().unlock()
-	get_coop_camera().global_position = $Player.position
-	# Don't carry over a zoom-out from the end of the last wave.
-	get_coop_camera().zoom = Vector2.ONE * constants.CAMERA_DEFAULT_ZOOM
+	# This also releases it if a previous boss wave left it locked on the boss room.
+	get_coop_camera().start_wave($Player.position)
 	if is_boss_wave:
 		# Boss fight: lock the camera static on the room centre (it does not follow
 		# the player — the whole room fits on screen).

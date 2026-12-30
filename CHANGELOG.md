@@ -19,6 +19,8 @@
 	* Sharks now swim in from off-screen through the arena's bottom door at the start of every wave.
 	* Enemies now spawn while the sharks are still swimming into position; the opening wave's 
 	  surrounding enemies now form up around where the sharks come to rest.
+	* OPTIONS: new CAMERA MODE. FOLLOW (default) tracks the sharks; ARENA keeps the whole arena
+	  on screen.
 * Bug fixes:
 	* PACIFIST mode: fish counter failed to update at wave start due to a misspelt game mode check.
 	* GRENADE fire rate no longer carries over from a previous game; grenade delay is now reset at

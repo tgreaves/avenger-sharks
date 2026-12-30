@@ -7,6 +7,8 @@ extends Camera2D
 # single player is the midpoint and the box is a point, so it rests at the
 # default zoom — behaving like the old player-mounted camera.
 #
+# With the CAMERA MODE option set to ARENA it instead holds the whole arena on screen.
+#
 # `main` supplies the player list (get_players) and living-state. Screen shake is
 # owned here so it is shared across both players.
 
@@ -31,6 +33,34 @@ func activate():
 	make_current()
 
 
+func is_arena_mode() -> bool:
+	var mode = Storage.config.get_value("config", "camera_mode", constants.CAMERA_MODE_FOLLOW)
+	return mode == constants.CAMERA_MODE_ARENA
+
+
+# Snap to where a wave starts (no glide or zoom left over from the last wave).
+func start_wave(follow_position: Vector2):
+	manual_control = false
+	# The limits stop the view passing the arena's edges, but the whole arena is
+	# a slightly different shape from the screen, so they must be off to fit it all in.
+	limit_enabled = not is_arena_mode()
+	if is_arena_mode():
+		_frame_arena()
+	else:
+		global_position = follow_position
+		zoom = Vector2.ONE * constants.CAMERA_DEFAULT_ZOOM
+
+
+func _frame_arena():
+	var arena = constants.CAMERA_ARENA_RECT
+	var viewport = get_viewport_rect().size
+	var fit = min(viewport.x / arena.size.x, viewport.y / arena.size.y)
+	zoom = Vector2.ONE * fit
+	# Sit the arena on the bottom of the screen: the spare height goes behind the
+	# scores, and the sharks swim in from properly off-screen.
+	global_position = Vector2(arena.get_center().x, arena.end.y - viewport.y / fit / 2.0)
+
+
 func deactivate():
 	enabled = false
 
@@ -39,20 +69,16 @@ func deactivate():
 # confined boss-arena fight). Suspends the follow/zoom logic.
 func lock_static(center: Vector2):
 	manual_control = true
+	limit_enabled = true
 	global_position = center
 	zoom = Vector2(constants.CAMERA_DEFAULT_ZOOM, constants.CAMERA_DEFAULT_ZOOM)
-
-
-# Resume normal player-following.
-func unlock():
-	manual_control = false
 
 
 func _process(delta):
 	if not enabled:
 		return
 
-	if not manual_control:
+	if not manual_control and not is_arena_mode():
 		_follow_players(delta)
 
 	_apply_shake()

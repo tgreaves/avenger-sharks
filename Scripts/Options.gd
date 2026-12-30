@@ -39,6 +39,11 @@ func build_options_screen():
 		$CanvasLayer/OptionsContainer/EnableHapticsContainer/EnableHapticsSetting.text = "OFF"
 
 
+	$CanvasLayer/OptionsContainer/CameraModeContainer/CameraModeSetting.text = Storage.config.get_value(
+		"config", "camera_mode", constants.CAMERA_MODE_FOLLOW
+	)
+
+
 func _on_return_button_pressed():
 	options_return_button_pressed.emit()
 
@@ -82,3 +87,13 @@ func _on_enable_haptics_button_pressed():
 	else:
 		$CanvasLayer/OptionsContainer/EnableHapticsContainer/EnableHapticsSetting.text = "ON"
 		Storage.config.set_value("config", "enable_haptics", true)
+
+
+# Takes effect from the next wave; options are only reachable from the main menu.
+func _on_camera_mode_button_pressed():
+	var setting = $CanvasLayer/OptionsContainer/CameraModeContainer/CameraModeSetting
+	if setting.text == constants.CAMERA_MODE_FOLLOW:
+		setting.text = constants.CAMERA_MODE_ARENA
+	else:
+		setting.text = constants.CAMERA_MODE_FOLLOW
+	Storage.config.set_value("config", "camera_mode", setting.text)
