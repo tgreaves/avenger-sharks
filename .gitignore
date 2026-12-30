@@ -7,3 +7,6 @@
 # never imports them or packs them into later exports.
 /builds/*
 !/builds/.gdignore
+
+# Your own Steam account name for tools/steam_upload.cmd.
+/tools/steam_user.txt
