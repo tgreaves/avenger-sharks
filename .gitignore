@@ -2,3 +2,8 @@
 .godot/
 .DS_Store
 .vscode/
+
+# Exported builds: builds/<steam|standalone>/<platform>/. The .gdignore is kept so Godot
+# never imports them or packs them into later exports.
+/builds/*
+!/builds/.gdignore
