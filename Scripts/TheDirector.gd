@@ -5,7 +5,7 @@ var spawn_ratios = {}
 var running_chance = 0.0
 
 
-func design_wave(wave_number):
+func design_wave(wave_number, allow_boss_wave := true):
 	Logging.log_entry("Designing for Wave " + str(wave_number))
 
 	var left_to_spawn = 0
@@ -14,7 +14,7 @@ func design_wave(wave_number):
 	spawn_ratios.clear()
 	running_chance = 0.0
 
-	if wave_number % constants.BOSS_WAVE_MULTIPLIER == 0:
+	if allow_boss_wave and (constants.DEV_FORCE_BOSS_WAVE or is_boss_wave(wave_number)):
 		Logging.log_entry("Boss wave qualifier.")
 		design_boss_wave(wave_number)
 		return
@@ -215,7 +215,78 @@ func get_spawn_pattern(enemy_spawn_placement_configuration, previous_spawn_patte
 	return spawn_pattern
 
 
-func design_boss_wave(_wave_number):
+# Is this wave number a boss wave? Every BOSS_WAVE_INTERVAL waves, no earlier
+# than BOSS_WAVE_FIRST.
+func is_boss_wave(wave_number):
+	if wave_number < constants.BOSS_WAVE_FIRST:
+		return false
+	return (wave_number - constants.BOSS_WAVE_FIRST) % constants.BOSS_WAVE_INTERVAL == 0
+
+
+# Which boss encounter this is (1 = first boss, 2 = second, ...). Drives health
+# growth so later bosses are tougher. DEV-forced boss waves count as the 1st.
+func boss_number(wave_number):
+	if not is_boss_wave(wave_number):
+		return 1
+	@warning_ignore("integer_division")
+	return (wave_number - constants.BOSS_WAVE_FIRST) / constants.BOSS_WAVE_INTERVAL + 1
+
+
+func design_boss_wave(wave_number):
 	wave_design["boss_wave"] = true
-	wave_design["boss_health"] = 1000
-	wave_design["spawn_text"] = "ALERT! BOSS DETECTED!"
+
+	# Base health grows with each boss encounter (later bosses tougher). Main
+	# scales this further for player count when it spawns the boss.
+	var encounter = boss_number(wave_number)
+	wave_design["boss_health"] = (
+		constants.BOSS_BASE_HEALTH + (encounter - 1) * constants.BOSS_HEALTH_WAVE_GROWTH
+	)
+
+	# Keep it interesting: pick a random sprite type; its behaviour profile is
+	# themed to that type (see BOSS_TYPE_SETTINGS). DEV_FORCE_BOSS_WAVE_TYPE pins it
+	# to one type for testing.
+	var types = constants.BOSS_TYPE_SETTINGS.keys()
+	var chosen_type = types[randi() % types.size()]
+	if constants.DEV_FORCE_BOSS_WAVE_TYPE != "" and constants.BOSS_TYPE_SETTINGS.has(constants.DEV_FORCE_BOSS_WAVE_TYPE):
+		chosen_type = constants.DEV_FORCE_BOSS_WAVE_TYPE
+	wave_design["boss_type"] = chosen_type
+	wave_design["boss_behaviour"] = constants.BOSS_TYPE_SETTINGS[chosen_type]["behaviour"]
+
+	# Random fun title for this boss. Shown big during the swim-in intro
+	# ("<NAME> IS HERE!"); the top-of-screen TIME slot just shows "BOSS" since long
+	# names don't fit there.
+	var titles = constants.BOSS_TYPE_SETTINGS[chosen_type]["titles"]
+	wave_design["boss_title"] = titles[randi() % titles.size()]
+	wave_design["spawn_text"] = wave_design["boss_title"] + " IS HERE!"
+
+	# Procedural adds: roll a weighted intensity (none / light / heavy).
+	wave_design["adds_intensity"] = _roll_adds_intensity()
+
+	# No obstacles on boss waves — keep the arena clear so dodging the boss's
+	# attacks and the adds isn't complicated by scenery (and pathing stays clean).
+	# No survival timer, no reinforcement spawns, no regular enemy roster — the
+	# boss is the wave. Safe defaults for the keys start_wave() reads.
+	wave_design["obstacle_number"] = 0
+	wave_design["total_enemies"] = 0
+	wave_design["total_spawns"] = 0
+	wave_design["reinforcements_timer"] = 0
+
+	Logging.log_entry(
+		"Boss wave: type=" + chosen_type
+		+ " behaviour=" + wave_design["boss_behaviour"]
+		+ " adds=" + wave_design["adds_intensity"]
+	)
+
+
+# Weighted pick of adds intensity for a boss wave.
+func _roll_adds_intensity():
+	var total = 0
+	for weight in constants.BOSS_ADDS_INTENSITY_WEIGHTS.values():
+		total += weight
+	var roll = randi_range(1, total)
+	var running = 0
+	for intensity in constants.BOSS_ADDS_INTENSITY_WEIGHTS:
+		running += constants.BOSS_ADDS_INTENSITY_WEIGHTS[intensity]
+		if roll <= running:
+			return intensity
+	return "none"

@@ -1,5 +1,52 @@
 # Changelog
 
+# 1.4.0 (2026-12-30)
+
+* Gameplay:
+	* BOSS WAVES! Every fifth wave (from wave 5) is a showdown with a giant boss.
+		* The fight takes place in a sealed, single-screen room: swim in from the bottom, the door 
+		  closes behind you, and it's you versus the boss.
+		* Varied bullet-hell attacks: rotating spirals, curving spirals, shotgun blasts and
+		  walls-with-a-gap to dodge through.
+		* Other mechanics: CHARGE attacks, HOMING SEEKERS, ENRAGE and 'adds'.
+	* LOCAL TWO-PLAYER CO-OP! A second shark can join on a gamepad, or be computer-controlled.
+		* Shared zoom-to-fit camera that keeps both sharks in view.
+		* Each player has their own energy, FISH FRENZY, power-ups, score and upgrades.
+		* Both players choose their between-wave upgrade at the same time.
+		* A downed player sits out the rest of the wave and returns next wave; game over only when 
+		  both are down.
+		* Optional CPU-controlled second player.
+	* Sharks now swim in from off-screen through the arena's bottom door at the start of every wave.
+	* Enemies now spawn while the sharks are still swimming into position; the opening wave's 
+	  surrounding enemies now form up around where the sharks come to rest.
+	* OPTIONS: new CAMERA MODE. FOLLOW (default) tracks the sharks; ARENA keeps the whole arena
+	  on screen.
+* Bug fixes:
+	* PACIFIST mode: fish counter failed to update at wave start due to a misspelt game mode check.
+	* GRENADE fire rate no longer carries over from a previous game; grenade delay is now reset at
+	  the start of each new game.
+	* Fixed a crash at wave end if the survival timer expired with no enemies on screen.
+	* OPTIONS: fixed the oversized ENABLE HAPTICS button (a stray line break made its row taller 
+	  than the others).
+	* Dying mid-SWIM SURGE no longer sends the shark flying through walls.
+	* FISH AFFINITY could stop FISH FRENZY from ever triggering again if enough fish were already 
+	  held.
+	* Enemies now get slightly faster each wave (2% per wave, up to 25%), as was always intended; 
+	  a calculation error meant their speed never changed.
+	* The MAGNET upgrade no longer carries over into the next game.
+	* Screen shake no longer gets stuck on if a wave ends during a POLLUTION STRIKE explosion.
+	* A shark caught mid-SWIM SURGE (dash) when a wave ended could get stuck in the dash and fail 
+	  to hunt the key; the dash is now cleared cleanly at wave end.
+	* Fixed controls becoming unresponsive for a whole wave if an enemy that spawned during the
+	  swim-in blocked or deflected a shark from reaching its start position.
+	* Controller D-pad now works for movement and choosing upgrades.
+* Platform:
+	* Godot upgrade to 4.8.stable.
+	* Steam: GodotSteam GDExtension upgraded to 4.24.
+* Misc:
+	* [INTERNAL] Arena migrated from the deprecated TileMap node to TileMapLayer nodes.
+	* [INTERNAL] Cleared GDScript analyzer warnings (unused/shadowing locals and parameters).
+
 # 1.3.0 (2024-10-15)
 
 * Gameplay:

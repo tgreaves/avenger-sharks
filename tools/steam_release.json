@@ -1,0 +1,10 @@
+{
+	"app_id": "2398980",
+	"depots": {
+		"windows": "2398983",
+		"linux": "2398982",
+		"macos": "2398981"
+	},
+	"godot": "D:/Program Files/Godot/Godot_v4.8-stable_win64_console.exe",
+	"steamcmd": "C:/steamcmd/steamcmd.exe"
+}

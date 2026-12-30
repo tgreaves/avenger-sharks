@@ -35,6 +35,11 @@ var can_be_knocked_back = false
 var knocked_back = false
 var astar_pathing_grid
 
+@onready var arena = get_parent().get_node("Arena")
+# Fallback player for upgrade reads when a kill has no attacker (e.g. dinosaur).
+# Positional targeting uses get_nearest_player() at the point of use instead.
+@onready var player = get_parent().get_primary_player()
+
 
 func _ready():
 	$CallForHelpTimer.connect("timeout", _on_call_for_help_timer_timeout)
@@ -65,6 +70,7 @@ func spawn_specific(enemy_type_in):
 	var sprite_offset = enemy_settings.get("sprite_offset", null)
 	var sprite_scale = enemy_settings.get("sprite_scale", null)
 	var collision_scale = enemy_settings.get("collision_scale", null)
+	var collision_offset = enemy_settings.get("collision_offset", null)
 	var collision_mask_enable = enemy_settings.get("collision_mask_enable", null)
 
 	death_sprite_offset = enemy_settings.get("death_sprite_offset", null)
@@ -78,17 +84,21 @@ func spawn_specific(enemy_type_in):
 	if collision_scale:
 		$CollisionShape2D.scale = collision_scale
 
+	# collision_offset is sprite-relative texture px (same space as sprite_offset),
+	# scaled by the sprite scale so ONE per-type value fits both the normal enemy
+	# and the (larger) boss. Centres the shared capsule on the body.
+	if collision_offset:
+		$CollisionShape2D.position = collision_offset * $AnimatedSprite2D.scale
+
 	if collision_mask_enable:
 		set_collision_mask_value(collision_mask_enable, true)
 
 	# Increase enemy speed as waves progress.
-	var i = 1
-	while i <= get_parent().wave_number - 1:
-		enemy_speed = (
-			enemy_speed
-			+ int((constants.ENEMY_SPEED_WAVE_PERCENTAGE_MULTIPLIER / enemy_speed) * 100)
-		)
-		i += 1
+	var speed_increase = min(
+		(get_parent().wave_number - 1) * constants.ENEMY_SPEED_INCREASE_PER_WAVE,
+		constants.ENEMY_SPEED_INCREASE_MAX
+	)
+	enemy_speed *= 1.0 + speed_increase
 
 	if !instant_spawn:
 		$StateTimer.start()
@@ -187,7 +197,8 @@ func _physics_process(delta):
 				set_modulate(stored_modulate)
 				hit_to_be_processed = false
 
-			if $StateTimer.time_left == 0:
+			# The opening enemies also hold until every shark has control.
+			if $StateTimer.time_left == 0 and not get_parent().any_shark_awaiting_control():
 				$SpawnParticles.emitting = false
 				state = WANDER
 				$AnimatedSprite2D.play()
@@ -207,7 +218,7 @@ func _physics_process(delta):
 
 			if $StateTimer.time_left == 0 and !knocked_back:
 				var ai_mode_to_use = ai_mode
-				if get_parent().get_node("Player").power_pellet_enabled:
+				if get_parent().any_player_power_pelleted():
 					ai_mode_to_use = "RUN_AWAY"
 					$ScaredParticles.set_emitting(true)
 				else:
@@ -238,7 +249,8 @@ func _physics_process(delta):
 							get_parent()
 							. get_node("Arena")
 							. get_astar_route_from_positions(
-								global_position, get_parent().get_node("Player").global_position
+								global_position,
+								get_parent().get_nearest_player(global_position).global_position
 							)
 						)
 						astar_pathing_grid.pop_front()
@@ -246,7 +258,7 @@ func _physics_process(delta):
 						if astar_pathing_grid.size():
 							var target_direction = (
 								(
-									get_parent().get_node("Arena").get_position_from_tilemap(
+									arena.get_position_from_tilemap(
 										astar_pathing_grid[0]
 									)
 									- global_position
@@ -265,7 +277,7 @@ func _physics_process(delta):
 					# Flee the player.
 					"RUN_AWAY":
 						var target_direction = (
-							(global_position - get_parent().get_node("Player").global_position)
+							(global_position - get_parent().get_nearest_player(global_position).global_position)
 							. normalized()
 						)
 						velocity = target_direction * (enemy_speed / 2)
@@ -306,7 +318,7 @@ func _physics_process(delta):
 							if astar_pathing_grid.size():
 								target_direction = (
 									(
-										get_parent().get_node("Arena").get_position_from_tilemap(
+										arena.get_position_from_tilemap(
 											astar_pathing_grid[0]
 										)
 										- global_position
@@ -373,7 +385,7 @@ func _physics_process(delta):
 				queue_free()
 
 			var target_position = (
-				get_parent().get_node("Arena").get_node("ExitDoor").global_position
+				arena.get_node("ExitDoor").global_position
 			)
 
 			if global_position.distance_to(target_position) <= 200:
@@ -383,7 +395,7 @@ func _physics_process(delta):
 			#velocity = target_direction * 2500
 
 			# Have we reached the next node on the astar pathing grid?
-			var tilemap_coords = get_parent().get_node("Arena").get_tilemap_coords(global_position)
+			var tilemap_coords = arena.get_tilemap_coords(global_position)
 
 			if tilemap_coords == astar_pathing_grid[0]:
 				astar_pathing_grid.pop_front()
@@ -391,7 +403,7 @@ func _physics_process(delta):
 				if astar_pathing_grid.size():
 					var target_direction = (
 						(
-							get_parent().get_node("Arena").get_position_from_tilemap(
+							arena.get_position_from_tilemap(
 								astar_pathing_grid[0]
 							)
 							- global_position
@@ -427,7 +439,7 @@ func _physics_process(delta):
 		$AttackTimer.time_left == 0
 		&& state == WANDER
 		&& attack_timer_min
-		&& (!get_parent().get_node("Player").power_pellet_enabled)
+		&& (!get_parent().any_player_power_pelleted())
 	):
 		match attack_type:
 			"STANDARD":
@@ -436,7 +448,7 @@ func _physics_process(delta):
 				enemy_attack.add_to_group("enemyAttack")
 
 				var target_direction = (
-					(get_parent().get_node("Player").global_position - global_position).normalized()
+					(get_parent().get_nearest_player(global_position).global_position - global_position).normalized()
 				)
 
 				# We don't want enemies to always be a perfect shot.
@@ -481,10 +493,10 @@ func _physics_process(delta):
 			collided_with.get_node(".").death(1)
 			$AudioStreamPlayerFishSplat.play()
 		else:
-			if collision.get_collider().name == "Player":
+			if collision.get_collider().is_in_group("players"):
 				var collided_with = collision.get_collider()
 				collided_with.player_hit()
-				death("PLAYER-BODY")
+				death("PLAYER-BODY", collided_with)
 			else:
 				# Hit a wall? Ensure AI mode is standard.
 				if ai_mode == "CHASE":
@@ -498,7 +510,7 @@ func _physics_process(delta):
 					ai_mode = ai_mode_setting
 
 
-func death(death_source):
+func death(death_source, attacker = null):
 	if state == SPAWNING && !constants.ENEMY_ALLOW_DAMAGE_WHEN_SPAWNING:
 		return
 
@@ -541,7 +553,8 @@ func death(death_source):
 				death_source,
 				enemy_type,
 				enemy_is_split,
-				grouped_enemy_has_died
+				grouped_enemy_has_died,
+				attacker
 			)
 
 			score_label_animation(str(actual_scored))
@@ -554,7 +567,7 @@ func death(death_source):
 				)
 			):
 				if !(grouped_enemy and !grouped_enemy_has_died):
-					leave_behind_item()
+					leave_behind_item(attacker)
 		else:
 			stored_modulate = get_modulate()
 			set_modulate(Color(10, 10, 10, 10))
@@ -569,69 +582,61 @@ func death(death_source):
 				$KnockbackTimer.start(constants.ENEMY_KNOCKBACK_TIMER)
 
 
-# Handle grouped enemy death.
-# Basically, keep the group (snake!) together properly.
+# Handle the death of one segment of a "grouped" enemy (the snake).
+#
+# A snake shares the group "groupedEnemy-<id>": one head (child_of_enemy ==
+# false) followed by body segments, each carrying a child_number and a
+# reference to the segment ahead of it. When a segment dies we keep the rest
+# of the chain intact.
+#
+# `self` is the dying segment; its state is already DYING by the time we get
+# here, so it is skipped (along with any other dying segment) as we walk the
+# group.
+#
+# Returns true only when the whole snake is now gone — the caller uses this to
+# decrement the wave's enemy counts. That can only happen when the head dies
+# and no living segments remain behind it.
 func grouped_enemy_death():
-	var remember_the_parent
+	var group_name = "groupedEnemy-" + str(enemy_group_id)
 
-	# What was destroyed?
 	if child_of_enemy:
-		# I am a child.
-		# We just need to recompute child numbers for everything except the parent.
-		var i = 0
-		for single_enemy in get_tree().get_nodes_in_group("groupedEnemy-" + str(enemy_group_id)):
-			if single_enemy.name == name:
+		# A body segment died: renumber the surviving segments in order.
+		var segment_number = 0
+		for single_enemy in get_tree().get_nodes_in_group(group_name):
+			if single_enemy.name == name or single_enemy.state == DYING:
 				continue
-			if single_enemy.state == DYING:
-				continue
-			i += 1
-			single_enemy.set_child_number(i)
+			segment_number += 1
+			single_enemy.set_child_number(segment_number)
 
-		# I am the parent.
+		return false
 
-		# Congratulations.  You are the new parent.
+	# The head died: promote the first surviving segment to be the new head,
+	# then renumber the segments behind it and point them at the new head.
+	var i = 0
+	var new_head
+	for single_enemy in get_tree().get_nodes_in_group(group_name):
+		if single_enemy.name == name or single_enemy.state == DYING:
+			continue
 
-		# You are a child.
+		i += 1
+		if i == 1:
+			single_enemy.set_child_of_enemy(false)
+			new_head = single_enemy
+		else:
+			single_enemy.set_child_number(i - 1)
+			single_enemy.set_parent_node(new_head)
 
-		# If we didn't count anything - we must have been the last piece.
-	else:
-		# I am the parent.
-		var i = 0
+	# No survivors counted means that was the last segment of the snake.
+	if !i:
+		return true
 
-		for single_enemy in get_tree().get_nodes_in_group("groupedEnemy-" + str(enemy_group_id)):
-			if single_enemy.name == name:
-				continue
-
-				# Congratulations.  You are the new parent.
-
-				# You are a child.
-			if single_enemy.state == DYING:
-				continue
-
-				# Congratulations.  You are the new parent.
-
-				# You are a child.
-			i += 1
-			if i == 1:
-				# Congratulations.  You are the new parent.
-				single_enemy.set_child_of_enemy(false)
-				remember_the_parent = single_enemy
-
-				# You are a child.
-			else:
-				# You are a child.
-				single_enemy.set_child_number(i - 1)
-				single_enemy.set_parent_node(remember_the_parent)
-
-			# If we didn't count anything - we must have been the last piece.
-		if !i:
-			# If we didn't count anything - we must have been the last piece.
-			return true
 	return false
 
 
-func leave_behind_item():
-	var percentage_calc = (get_parent().get_node("Player").upgrades["LOOT LOVER"][0] * 10.0) / 100.0
+func leave_behind_item(attacker = null):
+	# LOOT LOVER belongs to the shark that made the kill.
+	var looter = attacker if is_instance_valid(attacker) else player
+	var percentage_calc = (looter.upgrades["LOOT LOVER"][0] * 10.0) / 100.0
 	var leave_percentage = (
 		constants.ENEMY_LEAVE_BEHIND_ITEM_PERCENTAGE
 		+ (percentage_calc * constants.ENEMY_LEAVE_BEHIND_ITEM_PERCENTAGE)
@@ -695,6 +700,14 @@ func is_enemy_alive():
 	return false
 
 
+# Worth aiming/firing at: still on the field (spawning or wandering), not dying
+# or escaping. Spawning enemies are not yet damageable, but a human fires at
+# them anyway and the shots land as they become vulnerable — the CPU matches
+# that so it opens fire immediately at wave start.
+func is_enemy_targetable():
+	return state == SPAWNING or state == WANDER
+
+
 func consider_calling_for_help():
 	$CallForHelpTimer.set_wait_time(randf_range(0.1, 0.4))
 	$CallForHelpTimer.start()
@@ -727,13 +740,13 @@ func swim_escape():
 	$ScaredParticles.set_emitting(false)
 
 	# What's our best route out of here?
-	astar_pathing_grid = get_parent().get_node("Arena").get_astar_route_from_positions(
-		global_position, get_parent().get_node("Arena").get_node("ExitDoor").global_position
+	astar_pathing_grid = arena.get_astar_route_from_positions(
+		global_position, arena.get_node("ExitDoor").global_position
 	)
 
 	var target_direction = (
 		(
-			get_parent().get_node("Arena").get_position_from_tilemap(astar_pathing_grid[0])
+			arena.get_position_from_tilemap(astar_pathing_grid[0])
 			- global_position
 		)
 		. normalized()
