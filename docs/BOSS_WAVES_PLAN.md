@@ -24,6 +24,11 @@ Status:
   Adds don't gate completion — only boss HP does.
 - **Phase 5 — DONE.** Trigger cadence (every 5th wave from wave 5), boss titles,
   health growth per encounter, and extensive combat/arena rework (below).
+- **Bug-fix pass (post-Phase 5).** Boss waves are **ARCADE only** (PACIFIST sharks
+  can't shoot). Fish and items spawn inside the room (`BOSS_ROOM_SPAWN_INSET`).
+  `enemies_on_screen` resets each wave so leftovers from earlier waves don't use up
+  the adds cap. Grenade damage to a boss is capped per grenade
+  (`BOSS_GRENADE_MAX_HITS`). Attacks skip downed sharks.
 - **Difficulty & feel tuning (post-Phase 5).** A pass to make boss fights read as
   less easy and less "indecisive":
   - **Enrage phase (health-threshold).** Bosses **enrage at 25% HP** (tunable
@@ -83,7 +88,10 @@ Status:
   arena's own perimeter tiles (`Arena.build_boss_walls`), so the player can't
   kite into empty scrollable space. The **camera locks static** on the room
   centre at the standard zoom. Sharks **swim in from the bottom** through a
-  2-tile door that **closes behind them**; on defeat the room's **top door
+  2-tile door, then hold in position until the intro text clears; at that moment the
+  **door closes, they get control and the boss starts fighting** (they start off-screen below the room
+  and pass the door in single file before heading for their markers, so neither
+  can jam on the wall beside it); on defeat the room's **top door
   opens** (only when the key-holder reaches it, like a normal wave) and the exit
   is relocated there so the wave ends promptly.
 - The boss is **rooted to the top** and patrols left/right; danger comes from

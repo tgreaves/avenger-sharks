@@ -71,7 +71,11 @@ func _follow_players(delta):
 	midpoint /= players.size()
 
 	# Target zoom = fit the players' bounding box plus a margin, capped.
-	var target_zoom = _fit_zoom(players)
+	# Not during the swim-in: the sharks enter in single file, and fitting that brief
+	# vertical gap would zoom out and straight back in.
+	var target_zoom = constants.CAMERA_DEFAULT_ZOOM
+	if not main.any_shark_swimming_in():
+		target_zoom = _fit_zoom(players)
 
 	# While players are swimming in at wave start they move faster than the lerp
 	# can follow, which would let them rise into the wave-start text. Track them

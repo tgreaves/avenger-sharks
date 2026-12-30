@@ -226,8 +226,6 @@ func get_primary_player():
 	return get_node("Player")
 
 
-# The player nearest to a world position — used by enemy/item targeting. With a
-# single player this always returns that player.
 # The world position a player swims to at wave start (its start marker). Used to
 # aim the opening CIRCLE_SURROUND_PLAYER spawn at where the shark WILL be, since
 # enemies now spawn while the sharks are still swimming in.
@@ -236,8 +234,13 @@ func player_start_destination(player):
 	return marker.global_position
 
 
+# The player nearest to a world position — used by enemy/item targeting. Downed
+# sharks are skipped unless every shark is down.
 func get_nearest_player(from_position):
 	var players = get_players()
+	var standing = players.filter(func(player): return not player.is_player_down())
+	if not standing.is_empty():
+		players = standing
 
 	if players.is_empty():
 		return null
@@ -299,6 +302,10 @@ func sync_player_instances():
 		# Phase 5 slice 1: player 2 can die. Game over is gated on all players
 		# being dead (see _on_player_player_died).
 		player_two.player_died.connect(_on_player_player_died)
+		# Wave-end waits for a cheat-death payoff on either shark.
+		player_two.player_has_stopped_cheating_death.connect(
+			_on_player_player_has_stopped_cheating_death
+		)
 		# Phase 5 slice 2a: player 2's fish score for player 2.
 		player_two.player_got_fish.connect(_on_player_player_got_fish)
 		# Phase 5 slice 3a: player 2 joins the wave-end key hunt / exit.
@@ -411,7 +418,7 @@ func main_menu():
 	tween.tween_property(self, "modulate", Color(1, 1, 1, 1), 0.5)
 
 	$HUD/CanvasLayer.visible = true
-	$HUD/CanvasLayer/UpgradeChoiceContainer.visible = false
+	$HUD.hide_upgrade_screen()
 	$HUD.set_upgrade_summary_visible(false)
 	$HUD/CanvasLayer/BossHealthBar.visible = false
 	$HUD.hide_boss_title()
@@ -476,7 +483,8 @@ func prepare_for_wave():
 	if !$AudioStreamPlayerMusic.is_playing():
 		$AudioStreamPlayerMusic.play()
 
-	TheDirector.design_wave(wave_number)
+	# PACIFIST sharks can't shoot, so they could never beat a boss.
+	TheDirector.design_wave(wave_number, game_mode == "ARCADE")
 
 	$Arena.close_top_door()
 	$Arena.open_bottom_door()
@@ -520,34 +528,34 @@ func prepare_for_wave():
 	for player in get_players():
 		player.set_process(true)
 		player.set_physics_process(true)
-		# Revive any shark downed in the previous wave (no-op for living sharks).
+		# Revive any shark downed in the previous wave (living sharks keep their energy).
 		player.revive_for_new_wave()
 		player.prepare_for_new_wave()
 		player.visible = true
 		#player.position = Vector2(2650, 2500)
-		if is_boss_wave:
-			# Start both sharks INSIDE the boss room (just below their rest markers)
-			# so neither has to path through the narrow 2-tile bottom-door gap. Player
-			# 2's lane is offset clear of that gap and would otherwise jam against the
-			# room's bottom wall and never get in. Mirrors how normal waves start the
-			# sharks already inside the arena; they just swim up a little to arrive.
-			var inside_y = boss_arena_interior.position.y + boss_arena_interior.size.y * 0.9
-			var boss_base_x = swim_in_base_x(constants.BOSS_ARENA_CENTER.x)
-			player.position = Vector2(boss_base_x, inside_y) + (PLAYER_2_START_OFFSET * player_index)
-		else:
-			# y=2521 is one tile above the bottom wall band (row 33): spawning both
-			# sharks clear of it keeps them at the same height (player 2's column
-			# has a wall at the spawn row that would otherwise bump it up ~1 tile).
-			# X centres the pair on P1's default spot (matches the markers set in
-			# setup_boss_arena_if_needed), so 2-player spawns are symmetric.
-			player.position = Vector2(swim_in_base_x(_default_marker_x_p1), 2521) + (PLAYER_2_START_OFFSET * player_index)
+		# Start below the bottom door and swim in through it one behind the other.
+		# Heading straight for the start markers would take player 2 through the wall
+		# beside the narrow door.
+		var door = $Arena.bottom_door_position()
+		var start_y = constants.BOSS_SWIM_IN_START_Y if is_boss_wave else constants.SWIM_IN_START_Y
+		player.position = Vector2(door.x, start_y + constants.SWIM_IN_SPACING * player_index)
+		player.swim_in_through_door(
+			door - Vector2(0, constants.SWIM_IN_DOOR_CLEARANCE),
+			constants.BOSS_SWIM_IN_SPEED if is_boss_wave else constants.PLAYER_SPEED
+		)
 		player.get_node("AnimatedSprite2D").animation = "default"
 		player.get_node("AnimatedSprite2D").play()
 		player_index += 1
+	sync_swim_in_arrivals()
+
+	# A revived or healed shark may no longer be low on energy.
+	update_low_energy_music()
 
 	# Take over camera control for gameplay.
 	get_coop_camera().activate()
 	get_coop_camera().global_position = $Player.position
+	# Don't carry over a zoom-out from the end of the last wave.
+	get_coop_camera().zoom = Vector2.ONE * constants.CAMERA_DEFAULT_ZOOM
 	if is_boss_wave:
 		# Boss fight: lock the camera static on the room centre (it does not follow
 		# the player — the whole room fits on screen).
@@ -626,13 +634,73 @@ func wave_intro():
 	# Restore opacity in case the label was left faded by the wave-end fade.
 	$HUD.get_node("CanvasLayer/Label").modulate = Color(1, 1, 1, 1)
 	$HUD.get_node("CanvasLayer/Label").visible = true
-	$WaveIntroTimer.start()
+	$WaveIntroTimer.start(constants.WAVE_INTRO_SECONDS)
 
 	# Spawn the enemies / boss NOW, while the players are still swimming into
 	# position, so the action (and especially the boss) visibly materialises
 	# rather than popping in after a delay. The wave only goes "live" (timers +
 	# boss attacks) when start_wave() fires at the end of the intro.
 	spawn_wave_entities()
+
+
+# A shark has swum clear of the bottom door: shut it once they all have.
+func on_shark_through_door():
+	for player in get_players():
+		if player.swim_in_waypoint != null:
+			return
+	$Arena.close_bottom_door()
+
+
+# Is any shark still on its way in at the start of a wave?
+func any_shark_swimming_in():
+	for player in get_players():
+		if player.is_swimming_in():
+			return true
+	return false
+
+
+# The sharks enter in single file, so the leader would reach its start marker first.
+# Slow it down once it is through the door so that they all arrive together.
+func sync_swim_in_arrivals():
+	# Sharks count as there once within this distance of a point.
+	var arrive = constants.PLAYER_START_ARRIVE_DISTANCE
+	var door_times = {}
+	var marker_distances = {}
+	var longest_time = 0.0
+
+	for player in get_players():
+		var to_door = player.swim_in_waypoint - player.position
+		var turn_point = player.swim_in_waypoint - to_door.normalized() * arrive
+		door_times[player] = (to_door.length() - arrive) / player.swim_in_speed
+		marker_distances[player] = (
+			turn_point.distance_to(player_start_destination(player)) - arrive
+		)
+		longest_time = max(
+			longest_time, door_times[player] + marker_distances[player] / player.swim_in_speed
+		)
+
+	for player in get_players():
+		player.swim_in_marker_speed = (
+			marker_distances[player] / (longest_time - door_times[player])
+		)
+
+
+# Is any shark still without control at the start of a wave (swimming in or holding in
+# position)? The opening enemies hold still until this clears.
+func any_shark_awaiting_control():
+	for player in get_players():
+		if player.is_awaiting_control():
+			return true
+	return false
+
+
+# A shark has reached its start marker. Once they all have, they hold in position until
+# start_wave() gives them control; extend the intro if that would be too soon.
+func on_shark_arrived():
+	if any_shark_swimming_in() or game_status != WAVE_START:
+		return
+	if $WaveIntroTimer.time_left < constants.WAVE_START_PAUSE_SECONDS:
+		$WaveIntroTimer.start(constants.WAVE_START_PAUSE_SECONDS)
 
 
 func start_wave():
@@ -643,6 +711,9 @@ func start_wave():
 	# force it to arrive so its controls aren't left dead for the whole wave.
 	for player in get_players():
 		player.ensure_arrived_at_start()
+	# Hand over control.
+	for player in get_players():
+		player.begin_play()
 
 	if $SharkAttackMusic.is_playing():
 		$SharkAttackMusic.stop()
@@ -664,8 +735,7 @@ func start_wave():
 		$EnemySpawnTimer.start(TheDirector.wave_design.get("reinforcements_timer", 0))
 	else:
 		# The boss was spawned during the intro with its attacks held; now the
-		# wave is live, let it fight. Players have swum into the room, so seal the
-		# bottom-wall gap behind them. (Camera locked in prepare_for_wave.)
+		# wave is live, shut the door behind the sharks and let it fight.
 		$Arena.close_boss_gap()
 		if boss != null:
 			boss.begin_fighting()
@@ -692,6 +762,8 @@ func spawn_wave_entities():
 	var is_boss_wave = TheDirector.wave_design.get("boss_wave", false)
 
 	spawn_number = 0
+	# Enemies that swam away at the end of the last wave were never counted out.
+	enemies_on_screen = 0
 	enemies_left_this_wave = TheDirector.wave_design.get("total_enemies")
 
 	if is_boss_wave:
@@ -781,6 +853,10 @@ func wave_end():
 
 
 func wave_end_cleanup():
+	# The game may have been abandoned while the exit fade was still running.
+	if game_status != GETTING_KEY:
+		return
+
 	for player in get_players():
 		player.visible = false
 		player.set_process(false)
@@ -884,18 +960,32 @@ func return_to_main_screen():
 	main_menu()
 
 
-func spawn_item():
-	var items
-	var spawn_position
-	var valid_spawn = false
+# A random obstacle-free position. On boss waves this stays inside the walled room,
+# otherwise most fish and items would land where the sharks can't reach them.
+func random_spawn_position() -> Vector2:
+	var bounds = Rect2(
+		constants.ARENA_SPAWN_MIN_X,
+		constants.ARENA_SPAWN_MIN_Y,
+		constants.ARENA_SPAWN_MAX_X - constants.ARENA_SPAWN_MIN_X,
+		constants.ARENA_SPAWN_MAX_Y - constants.ARENA_SPAWN_MIN_Y
+	)
+	if boss_arena_interior.has_area():
+		bounds = boss_arena_interior.grow(-constants.BOSS_ROOM_SPAWN_INSET)
 
-	while !valid_spawn:
-		spawn_position = Vector2(
-			randf_range(constants.ARENA_SPAWN_MIN_X, constants.ARENA_SPAWN_MAX_X),
-			randf_range(constants.ARENA_SPAWN_MIN_Y, constants.ARENA_SPAWN_MAX_Y)
+	while true:
+		var spawn_position = Vector2(
+			randf_range(bounds.position.x, bounds.end.x),
+			randf_range(bounds.position.y, bounds.end.y)
 		)
 		if !$Arena.conflict_with_obstacle(spawn_position):
-			valid_spawn = true
+			return spawn_position
+
+	return bounds.get_center()
+
+
+func spawn_item():
+	var items
+	var spawn_position = random_spawn_position()
 
 	if game_mode == "ARCADE":
 		items = constants.ARCADE_SPAWNING_ITEMS
@@ -1068,16 +1158,7 @@ func spawn_enemy(spawn_to_use, spawn_pattern_to_use, half_spawn_boolean):
 func spawn_enemy_random_position(enemy_type):
 	var mob = enemy_scene.instantiate()
 
-	var spawn_position
-	var valid_spawn = false
-
-	while !valid_spawn:
-		spawn_position = Vector2(
-			randf_range(constants.ARENA_SPAWN_MIN_X, constants.ARENA_SPAWN_MAX_X),
-			randf_range(constants.ARENA_SPAWN_MIN_Y, constants.ARENA_SPAWN_MAX_Y)
-		)
-		if !$Arena.conflict_with_obstacle(spawn_position):
-			valid_spawn = true
+	var spawn_position = random_spawn_position()
 
 	mob.get_node(".").set_position(spawn_position)
 	mob.add_to_group("enemyGroup")
@@ -1130,16 +1211,7 @@ func spawn_enemy_set_position(
 func spawn_fish():
 	var mob = fish_scene.instantiate()
 
-	var spawn_position
-	var valid_spawn = false
-
-	while !valid_spawn:
-		spawn_position = Vector2(
-			randf_range(constants.ARENA_SPAWN_MIN_X, constants.ARENA_SPAWN_MAX_X),
-			randf_range(constants.ARENA_SPAWN_MIN_Y, constants.ARENA_SPAWN_MAX_Y)
-		)
-		if !$Arena.conflict_with_obstacle(spawn_position):
-			valid_spawn = true
+	var spawn_position = random_spawn_position()
 
 	mob.get_node(".").set_position(spawn_position)
 	mob.add_to_group("fishGroup")
@@ -1705,7 +1777,8 @@ func are_all_players_dead():
 	# still in the game, so it must not count toward game-over (fixes a false
 	# game-over when one shark died just as the wave was ending).
 	for player in get_players():
-		if not player.is_player_down():
+		# A shark about to cheat death is coming back, so it isn't out either.
+		if not player.is_player_down() or player.is_player_cheating_death():
 			return false
 	return true
 
@@ -1728,6 +1801,14 @@ func get_random_living_player():
 	return living[randi() % living.size()]
 
 
+# Is any shark in a power-pellet frenzy? (Enemies flee and hold fire while so.)
+func any_player_power_pelleted():
+	for player in get_players():
+		if player.power_pellet_enabled:
+			return true
+	return false
+
+
 # Is any player currently cheating death? (Wave-end waits for this to resolve.)
 func any_player_cheating_death():
 	for player in get_players():
@@ -1737,6 +1818,10 @@ func any_player_cheating_death():
 
 
 func _on_player_player_died():
+	# Both sharks can be mid-explosion together; the game only ends once.
+	if game_status == GAME_OVER:
+		return
+
 	# In co-op a single death does not end the game — the downed shark sits out
 	# and respawns next wave. Game over only when all players are down.
 	if are_all_players_dead():
@@ -1745,7 +1830,7 @@ func _on_player_player_died():
 		# Hide the downed shark(s) for the rest of the wave; they respawn at wave
 		# start via revive_for_new_wave().
 		for player in get_players():
-			if player.is_player_down():
+			if player.is_player_down() and not player.is_player_cheating_death():
 				player.set_physics_process(false)
 				player.visible = false
 		# A downed shark leaves the living set without emitting a low-energy
@@ -1782,7 +1867,12 @@ func _on_player_player_got_fish(collecting_player):
 		update_fish_left_display()
 	else:
 		# This shark fills its own bar and triggers its own frenzy.
-		if collecting_player.fish_collected == collecting_player.get_node("FishProgressBar").max_value:
+		# >= because FISH AFFINITY can lower the target below what is already held.
+		if (
+			collecting_player.fish_collected
+			>= collecting_player.get_node("FishProgressBar").max_value
+			and not collecting_player.fish_frenzy_enabled
+		):
 			collecting_player._on_main_player_enable_fish_frenzy()
 
 func _on_player_player_found_exit():
@@ -1795,14 +1885,13 @@ func _on_player_player_found_exit():
 			player.go_through_open_door()
 		return
 
-	# Fade the screen once the last shark is through, then end the wave. The HUD
+	# Let the last shark swim out of view, fade the screen, then end the wave. The HUD
 	# is on its own CanvasLayer (not a child of Main), so the "WAVE COMPLETE!"
 	# banner won't ride this fade — fade it out explicitly, in step.
 	var tween = get_tree().create_tween()
-	tween.set_parallel()
+	tween.tween_interval(constants.EXIT_SWIM_OFF_DISTANCE / constants.PLAYER_SPEED_ESCAPING)
 	tween.tween_property(self, "modulate", Color(0, 0, 0, 0), 0.35)
-	tween.tween_property($HUD/CanvasLayer/Label, "modulate", Color(1, 1, 1, 0), 0.35)
-	tween.set_parallel(false)
+	tween.parallel().tween_property($HUD/CanvasLayer/Label, "modulate", Color(1, 1, 1, 0), 0.35)
 	tween.tween_callback(wave_end_cleanup)
 
 
@@ -1820,6 +1909,7 @@ func show_setup_screen():
 	game_status = SETUP_SCREEN
 	$MainMenu.get_node("CanvasLayer").visible = false
 	$MainMenu.set_process_input(false)
+	$HUD/CanvasLayer/HighScore.visible = false
 	$SetupScreen.get_node("CanvasLayer").visible = true
 	$SetupScreen.open()
 
@@ -1840,6 +1930,7 @@ func _on_setup_screen_setup_cancelled():
 	game_status = MAIN_MENU
 	$MainMenu.get_node("CanvasLayer").visible = true
 	$MainMenu.set_process_input(true)
+	$HUD/CanvasLayer/HighScore.visible = true
 	$MainMenu/CanvasLayer/MainMenuContainer/StartGame.grab_focus()
 
 

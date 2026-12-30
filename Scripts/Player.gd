@@ -60,6 +60,12 @@ var initial_player_position
 var fish_frenzy_enabled = false
 var fish_frenzy_colour
 var item_magnet_enabled = false
+# Point to swim through before the start marker (inside the bottom door), or null.
+var swim_in_waypoint = null
+var swim_in_finished = false
+var swim_in_speed = constants.PLAYER_SPEED
+# Speed from the door to the start marker (see Main.sync_swim_in_arrivals).
+var swim_in_marker_speed = constants.PLAYER_SPEED
 var blink_status = false
 var power_pellet_enabled = false
 var power_pellet_warning_running = false
@@ -148,6 +154,7 @@ func _input(event):
 
 func prepare_for_new_game():
 	speed = constants.PLAYER_SPEED
+	item_magnet_enabled = false
 	fire_delay = constants.PLAYER_FIRE_DELAY
 	spray_size = constants.PLAYER_FIRE_SIZE_BASE
 	grenade_delay = constants.PLAYER_GRENADE_DELAY
@@ -196,12 +203,20 @@ func prepare_for_new_wave():
 	set_grenade_rate_delay_timer()
 
 
-# Revive a shark that was downed in the previous wave (co-op). Restores it to a
-# clean ALIVE state at full energy. Safe to call on a living shark too.
+# Put a shark into a clean ALIVE state for a new wave. One that was downed in the
+# previous wave (co-op) also comes back at full energy; a living shark keeps the
+# energy it finished on.
 func revive_for_new_wave():
+	if is_player_down():
+		if get_parent().cheat_mode:
+			player_energy = constants.PLAYER_START_GAME_ENERGY_CHEATING
+		else:
+			player_energy = constants.PLAYER_START_GAME_ENERGY
+
 	shark_status = ALIVE
+	swim_in_waypoint = null
+	swim_in_speed = constants.PLAYER_SPEED
 	has_key = false
-	player_energy = constants.PLAYER_START_GAME_ENERGY
 	$CollisionShape2D.set_deferred("disabled", false)
 	$AnimatedSprite2D.animation = "default"
 	$AnimatedSprite2D.speed_scale = 1
@@ -440,7 +455,7 @@ func _physics_process(_delta):
 							# MINI SHARK is not a scalar stat: it spawns a shark.
 							if powerup_selected == "MINI SHARK":
 								if (
-									get_tree().get_nodes_in_group("miniSharkGroup").size()
+									get_mini_sharks().size()
 									< max_powerup_levels[powerup_selected]
 								):
 									var new_mini_shark = MiniSharkScene.instantiate()
@@ -699,46 +714,68 @@ func _physics_process(_delta):
 					#tween_camera.tween_property($Camera2D, "zoom", Vector2(3.0,3.0), 0.2)
 
 					$DoorOpenTimer.start()
+					$HuntingDoorTimer.start()
 
 		GOING_THROUGH_DOOR:
 			if $DoorOpenTimer.time_left == 0:
-				var target_direction = (
-					(
-						arena.get_node("ExitLocation").global_position
-						- global_position
+				var target_position = arena.get_node("ExitLocation").global_position
+
+				# A following shark can still be some way off: path around obstacles
+				# to the door before heading straight through it.
+				var door_position = arena.get_node("ExitDoor").global_position
+				if global_position.distance_to(door_position) > constants.FOLLOW_STOP_DISTANCE:
+					astar_pathing_grid = arena.get_astar_route_from_positions(
+						global_position, door_position
 					)
-					. normalized()
+					astar_pathing_grid.pop_front()
+					if astar_pathing_grid.size():
+						target_position = arena.get_position_from_tilemap(astar_pathing_grid[0])
+
+				velocity = (
+					(target_position - global_position).normalized()
+					* constants.PLAYER_SPEED_ESCAPING
 				)
-				velocity = target_direction * constants.PLAYER_SPEED_ESCAPING
+
+			# Anti-stuck failsafe: count as through if the door takes too long.
+			var reached_exit = $HuntingDoorTimer.time_left == 0
 			for i in get_slide_collision_count():
-				var collision = get_slide_collision(i)
+				if get_slide_collision(i).get_collider().name == "ExitLocation":
+					reached_exit = true
 
-				if collision.get_collider().name == "ExitLocation":
-					player_found_exit.emit()
+			if reached_exit:
+				# Leave this state first so each shark is only counted once.
+				shark_status = FOUND_EXIT
+				$CollisionShape2D.set_deferred("disabled", true)
+				player_found_exit.emit()
+		FOUND_EXIT:
+			# Through the door: carry on up until off-screen, then stop there (the
+			# camera still tracks this shark while any others are leaving).
+			var to_off_screen = (
+				arena.get_node("ExitLocation").global_position
+				- Vector2(0, constants.EXIT_SWIM_OFF_DISTANCE)
+				- global_position
+			)
+			velocity = to_off_screen.normalized() * constants.PLAYER_SPEED_ESCAPING
+			if to_off_screen.length() <= constants.PLAYER_START_ARRIVE_DISTANCE:
+				velocity = Vector2.ZERO
 		MOVING_TO_START_POSITION:
-			if $DoorCloseTimer.time_left == 0:
-				# Close bottom door.
-				arena.close_bottom_door()
+			# Arrived: hold here until Main hands over control.
+			if swim_in_finished:
+				return
 
-			# Re-aim at the marker every frame. The swim-in velocity was set once
-			# when it began, so a knock from an enemy that spawned during the swim-in
-			# would otherwise deflect us off course for good and we'd never reach the
-			# marker — leaving controls dead for the whole wave.
 			var marker = arena.get_node(start_marker_name)
 			var to_marker = marker.global_position - global_position
-			velocity = to_marker.normalized() * constants.PLAYER_SPEED
+			velocity = to_marker.normalized() * swim_in_marker_speed
 
-			# Arrive within a small radius of the marker, or on a physical touch of
-			# it. The radius covers being jostled into orbiting the marker (or an
-			# enemy sitting on it) without a clean collision.
+			if swim_in_waypoint != null:
+				var to_waypoint = swim_in_waypoint - global_position
+				velocity = to_waypoint.normalized() * swim_in_speed
+				if to_waypoint.length() <= constants.PLAYER_START_ARRIVE_DISTANCE:
+					_pass_swim_in_door()
+				return
+
 			if to_marker.length() <= constants.PLAYER_START_ARRIVE_DISTANCE:
 				_arrive_at_start_position()
-			else:
-				for i in get_slide_collision_count():
-					var collision = get_slide_collision(i)
-
-					if collision.get_collider().name == start_marker_name:
-						_arrive_at_start_position()
 
 
 func player_hit():
@@ -768,6 +805,8 @@ func player_hit():
 
 		if player_energy <= 0:
 			player_energy = 0
+			# A live dash would keep driving velocity, with collisions now off.
+			cancel_swim_surge()
 			$CollisionShape2D.set_deferred("disabled", true)
 			velocity = Vector2(0, 0)
 			$AnimatedSprite2D.animation = "explosion"
@@ -807,6 +846,7 @@ func go_through_open_door():
 		return
 	shark_status = GOING_THROUGH_DOOR
 	$DoorOpenTimer.start()
+	$HuntingDoorTimer.start()
 
 
 func _on_main_player_hunt_key(passed_key_global_position):
@@ -839,6 +879,31 @@ func _on_main_player_hunt_key(passed_key_global_position):
 	$HuntingKeyTimer.start()
 
 
+# Wave start: swim to `waypoint` (just inside the bottom door) before heading for the
+# start marker. Collisions stay off until begin_play(), so neither the door nor a
+# passing fish or enemy can block the way.
+func swim_in_through_door(waypoint: Vector2, swim_speed: float):
+	swim_in_waypoint = waypoint
+	swim_in_speed = swim_speed
+	swim_in_marker_speed = swim_speed
+	swim_in_finished = false
+	$CollisionShape2D.set_deferred("disabled", true)
+
+
+func _pass_swim_in_door():
+	if swim_in_waypoint != null:
+		swim_in_waypoint = null
+		get_parent().on_shark_through_door()
+
+
+func is_awaiting_control() -> bool:
+	return shark_status == MOVING_TO_START_POSITION
+
+
+func is_swimming_in() -> bool:
+	return shark_status == MOVING_TO_START_POSITION and not swim_in_finished
+
+
 func _on_main_player_move_to_starting_position():
 	shark_status = MOVING_TO_START_POSITION
 
@@ -849,30 +914,33 @@ func _on_main_player_move_to_starting_position():
 	var marker = arena.get_node(start_marker_name)
 	marker.get_node("CollisionShape2D").disabled = false
 
-	# Swim toward this player's own start marker (which triggers ALIVE on arrival).
-	# Each player has its own marker so both swim in together. The heading is
-	# re-aimed every frame in the MOVING_TO_START_POSITION state so a mid-swim knock
-	# can't deflect us off the marker permanently.
-	var target_direction = (marker.global_position - global_position).normalized()
-	velocity = target_direction * constants.PLAYER_SPEED
-
-	$DoorCloseTimer.start()
-
-
-# The swim-in is complete: hand control to the player and stop the marker from
-# interfering. Reached by proximity/contact during the swim-in, or forced by
-# ensure_arrived_at_start() as a safety net when the wave goes live.
-func _arrive_at_start_position():
-	shark_status = ALIVE
+	# The MOVING_TO_START_POSITION state steers toward this player's own marker.
 	velocity = Vector2.ZERO
+
+
+# The swim-in is complete. Main decides when control is handed over (begin_play).
+func _arrive_at_start_position():
+	velocity = Vector2.ZERO
+	swim_in_finished = true
+	_pass_swim_in_door()
+	get_parent().on_shark_arrived()
+
+
+# Hand control to the player and stop the marker from interfering.
+func begin_play():
+	if shark_status != MOVING_TO_START_POSITION:
+		return
+	shark_status = ALIVE
+	$CollisionShape2D.set_deferred("disabled", false)
 	arena.get_node(start_marker_name).get_node("CollisionShape2D").disabled = true
 
 
 # Safety net (called from Main.start_wave): if this shark is somehow still swimming
-# to its marker when the wave goes live, force the arrival so its controls are
-# never left dead. Safe to call once the shark is already ALIVE (no-op).
+# in when the wave goes live, put it on its marker so it is never left outside the
+# door or without controls. No-op once it has arrived.
 func ensure_arrived_at_start():
-	if shark_status == MOVING_TO_START_POSITION:
+	if is_swimming_in():
+		global_position = arena.get_node(start_marker_name).global_position
 		_arrive_at_start_position()
 
 
@@ -927,7 +995,7 @@ func set_grenade_rate_delay_timer():
 
 
 func mini_shark_fire(shark_fire_direction):
-	for mini_shark in get_tree().get_nodes_in_group("miniSharkGroup"):
+	for mini_shark in get_mini_sharks():
 		var mini_shark_spray = SharkSprayScene.instantiate()
 		mini_shark_spray.owner_player = self
 		get_parent().add_child(mini_shark_spray)
@@ -936,16 +1004,23 @@ func mini_shark_fire(shark_fire_direction):
 		mini_shark_spray.velocity = shark_fire_direction * constants.PLAYER_FIRE_SPEED
 
 
+# This shark's own mini sharks (they are its children), ignoring any on their way out.
+func get_mini_sharks():
+	return get_children().filter(
+		func(child): return child.is_in_group("miniSharkGroup") and not child.is_queued_for_deletion()
+	)
+
+
 func recalculate_mini_shark_spacing():
-	var number_of_mini_sharks = get_tree().get_nodes_in_group("miniSharkGroup").size()
+	var number_of_mini_sharks = get_mini_sharks().size()
 	var shark_count = 0
-	for single_shark in get_tree().get_nodes_in_group("miniSharkGroup"):
+	for single_shark in get_mini_sharks():
 		single_shark.set_circle_position(shark_count, number_of_mini_sharks)
 		shark_count = shark_count + 1
 
 
 func despawn_mini_sharks():
-	for single_shark in get_tree().get_nodes_in_group("miniSharkGroup"):
+	for single_shark in get_mini_sharks():
 		single_shark.queue_free()
 
 
@@ -1044,9 +1119,7 @@ func stop_fish_frenzy():
 func power_up_tick():
 	for powerup in max_powerup_levels:
 		if current_powerup_levels[powerup] >= 1:
-			var single_powerup = hud.get_node("CanvasLayer/PowerUpContainer").get_node(
-				powerup
-			)
+			var single_powerup = hud.container_for(self).get_node(powerup)
 			var value = single_powerup.get_node("Label/ProgressBar").value
 			if value:
 				value -= 1
@@ -1060,7 +1133,7 @@ func power_up_tick():
 
 					# MINI SHARK is not a scalar stat: it despawns a shark.
 					if powerup == "MINI SHARK":
-						for single_shark in get_tree().get_nodes_in_group("miniSharkGroup"):
+						for single_shark in get_mini_sharks():
 							single_shark.queue_free()
 							break
 

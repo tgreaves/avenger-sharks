@@ -5,7 +5,7 @@ var spawn_ratios = {}
 var running_chance = 0.0
 
 
-func design_wave(wave_number):
+func design_wave(wave_number, allow_boss_wave := true):
 	Logging.log_entry("Designing for Wave " + str(wave_number))
 
 	var left_to_spawn = 0
@@ -14,7 +14,7 @@ func design_wave(wave_number):
 	spawn_ratios.clear()
 	running_chance = 0.0
 
-	if constants.DEV_FORCE_BOSS_WAVE or is_boss_wave(wave_number):
+	if allow_boss_wave and (constants.DEV_FORCE_BOSS_WAVE or is_boss_wave(wave_number)):
 		Logging.log_entry("Boss wave qualifier.")
 		design_boss_wave(wave_number)
 		return

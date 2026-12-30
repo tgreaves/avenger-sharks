@@ -34,6 +34,12 @@ func _physics_process(_delta):
 			shaken_player.shake(10)
 
 
+# Freed mid-explosion (e.g. the wave ended): stop the screen shake on the way out.
+func _exit_tree():
+	if state == EXPLODING and is_instance_valid(shaken_player):
+		shaken_player.shake_reset()
+
+
 func _on_charging_timer_timeout():
 	match state:
 		CHASING:

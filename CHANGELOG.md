@@ -22,6 +22,7 @@
 		* Two-player device setup screen: each player presses a button to claim their controller (or keyboard + mouse) before the game starts.
 		* Separate high scores for each mode: 1 player, 2 players, and 2 players (CPU).
 		* Co-op fairness pass: each shark's own BIG SPRAY and DOMINANT DINO upgrades now apply to that shark, artillery strikes and circling enemies target either player, and the low-energy / feeding-frenzy music reacts to both sharks.
+	* Sharks now swim in from off-screen through the arena's bottom door at the start of every wave.
 	* Enemies now spawn while the sharks are still swimming into position, so the action starts without a pause; the opening wave's surrounding enemies now form up around where the sharks come to rest.
 * Bug fixes:
 	* PACIFIST mode: fish counter failed to update at wave start due to a misspelt game mode check.
@@ -30,13 +31,13 @@
 	* OPTIONS: fixed the oversized ENABLE HAPTICS button (a stray line break made its row taller than the others).
 	* Fixed a crash when a boss projectile struck the boss room's exit marker.
 	* Steam: fixed a startup error caused by a callback GodotSteam no longer provides.
-	* Boss waves: the larger bosses (bee, snake) could get stuck against a side wall while pacing instead of turning around. They now reverse on wall contact.
-	* Boss waves: aligned the boss collision shapes (bee and necromancer) to their bodies so shots register on the creature rather than the empty water around it.
-		* A shark caught mid-SWIM SURGE (dash) when a wave ended could get stuck in the dash and fail to hunt the key; the dash is now cleared cleanly at wave end.
-		* Fixed controls becoming unresponsive for a whole wave if an enemy that spawned during the swim-in blocked or deflected a shark from reaching its start position (most easily hit on special waves like FEEL THE BUZZ that spawn enemies around the sharks).
-		* Two-player boss waves: the second shark could get stuck on the swim-in and never enter the boss room; both sharks now start inside the room.
-		* Two-player waves: the two sharks now spawn symmetrically about the centre (previously player 1 sat on the centre and player 2 was offset to the right) — most noticeable in the boss room, where the camera is locked.
-		* Two-player HUD: player 2's upgrade list is now aligned with player 1's (same top and height) instead of sitting lower with a gap below the score.
+	* Dying mid-SWIM SURGE no longer sends the shark flying through walls.
+	* FISH AFFINITY could stop FISH FRENZY from ever triggering again if enough fish were already held.
+	* Enemies now get slightly faster each wave (2% per wave, up to 25%), as was always intended; a calculation error meant their speed never changed.
+	* The MAGNET upgrade no longer carries over into the next game.
+	* Screen shake no longer gets stuck on if a wave ends during a POLLUTION STRIKE explosion.
+	* A shark caught mid-SWIM SURGE (dash) when a wave ended could get stuck in the dash and fail to hunt the key; the dash is now cleared cleanly at wave end.
+	* Fixed controls becoming unresponsive for a whole wave if an enemy that spawned during the swim-in blocked or deflected a shark from reaching its start position (most easily hit on special waves like FEEL THE BUZZ that spawn enemies around the sharks).
 * Platform:
 	* Godot upgrade to 4.8.stable.
 	* Steam: GodotSteam GDExtension upgraded to 4.24.

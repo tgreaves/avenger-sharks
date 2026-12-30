@@ -218,7 +218,7 @@ func _nearest_human(owner):
 	var nearest = null
 	var nearest_distance = INF
 	for p in owner.get_parent().get_players():
-		if p == owner:
+		if p == owner or p.is_player_down():
 			continue
 		var d = owner.global_position.distance_to(p.global_position)
 		if d < nearest_distance:

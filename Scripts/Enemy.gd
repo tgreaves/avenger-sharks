@@ -36,7 +36,7 @@ var knocked_back = false
 var astar_pathing_grid
 
 @onready var arena = get_parent().get_node("Arena")
-# Reference player for non-positional stat reads (power pellet, upgrades).
+# Fallback player for upgrade reads when a kill has no attacker (e.g. dinosaur).
 # Positional targeting uses get_nearest_player() at the point of use instead.
 @onready var player = get_parent().get_primary_player()
 
@@ -94,13 +94,11 @@ func spawn_specific(enemy_type_in):
 		set_collision_mask_value(collision_mask_enable, true)
 
 	# Increase enemy speed as waves progress.
-	var i = 1
-	while i <= get_parent().wave_number - 1:
-		enemy_speed = (
-			enemy_speed
-			+ int((constants.ENEMY_SPEED_WAVE_PERCENTAGE_MULTIPLIER / enemy_speed) * 100)
-		)
-		i += 1
+	var speed_increase = min(
+		(get_parent().wave_number - 1) * constants.ENEMY_SPEED_INCREASE_PER_WAVE,
+		constants.ENEMY_SPEED_INCREASE_MAX
+	)
+	enemy_speed *= 1.0 + speed_increase
 
 	if !instant_spawn:
 		$StateTimer.start()
@@ -199,7 +197,8 @@ func _physics_process(delta):
 				set_modulate(stored_modulate)
 				hit_to_be_processed = false
 
-			if $StateTimer.time_left == 0:
+			# The opening enemies also hold until every shark has control.
+			if $StateTimer.time_left == 0 and not get_parent().any_shark_awaiting_control():
 				$SpawnParticles.emitting = false
 				state = WANDER
 				$AnimatedSprite2D.play()
@@ -219,7 +218,7 @@ func _physics_process(delta):
 
 			if $StateTimer.time_left == 0 and !knocked_back:
 				var ai_mode_to_use = ai_mode
-				if player.power_pellet_enabled:
+				if get_parent().any_player_power_pelleted():
 					ai_mode_to_use = "RUN_AWAY"
 					$ScaredParticles.set_emitting(true)
 				else:
@@ -440,7 +439,7 @@ func _physics_process(delta):
 		$AttackTimer.time_left == 0
 		&& state == WANDER
 		&& attack_timer_min
-		&& (!player.power_pellet_enabled)
+		&& (!get_parent().any_player_power_pelleted())
 	):
 		match attack_type:
 			"STANDARD":
@@ -568,7 +567,7 @@ func death(death_source, attacker = null):
 				)
 			):
 				if !(grouped_enemy and !grouped_enemy_has_died):
-					leave_behind_item()
+					leave_behind_item(attacker)
 		else:
 			stored_modulate = get_modulate()
 			set_modulate(Color(10, 10, 10, 10))
@@ -634,8 +633,10 @@ func grouped_enemy_death():
 	return false
 
 
-func leave_behind_item():
-	var percentage_calc = (player.upgrades["LOOT LOVER"][0] * 10.0) / 100.0
+func leave_behind_item(attacker = null):
+	# LOOT LOVER belongs to the shark that made the kill.
+	var looter = attacker if is_instance_valid(attacker) else player
+	var percentage_calc = (looter.upgrades["LOOT LOVER"][0] * 10.0) / 100.0
 	var leave_percentage = (
 		constants.ENEMY_LEAVE_BEHIND_ITEM_PERCENTAGE
 		+ (percentage_calc * constants.ENEMY_LEAVE_BEHIND_ITEM_PERCENTAGE)

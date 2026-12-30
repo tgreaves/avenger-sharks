@@ -70,6 +70,8 @@ const PLAYER_LOW_ENERGY_BLINK = 30
 const PLAYER_SPEED = 800
 const PLAYER_SPEED_POWERUP_INCREASE = 25
 const PLAYER_SPEED_ESCAPING = 1200
+# Wave end: how far past the exit sharks keep swimming, to be clear of the screen.
+const EXIT_SWIM_OFF_DISTANCE = 300.0
 # How close the following shark gets to the key-holder before it stops (co-op
 # wave-end), so it doesn't jitter on top of the holder at the door.
 const FOLLOW_STOP_DISTANCE = 250.0
@@ -276,7 +278,10 @@ const ENEMY_SETTINGS = {
 	}
 }
 
-const ENEMY_SPEED_WAVE_PERCENTAGE_MULTIPLIER = 10
+# Enemies gain this fraction of their base speed each wave after the first, up to
+# the cap. The cap keeps a bee (600) just slower than a shark (PLAYER_SPEED).
+const ENEMY_SPEED_INCREASE_PER_WAVE = 0.02
+const ENEMY_SPEED_INCREASE_MAX = 0.25
 const ENEMY_SPEED_DEFERRED_AI_MULTIPLIER = 1.5
 const ENEMY_SPEED_POPULATION_LOW_MULTIPLIER = 1.5
 
@@ -315,6 +320,11 @@ const BOSS_BASE_HEALTH = 72
 const BOSS_HEALTH_WAVE_GROWTH = 25
 # Boss is tougher in 2-player since two sharks out-damage one.
 const BOSS_HEALTH_2P_MULTIPLIER = 1.75
+# A grenade explosion damages every frame it overlaps something; cap how much of
+# that a boss takes per grenade so one can't empty its health bar.
+const BOSS_GRENADE_MAX_HITS = 5
+# Keep fish and items this far inside the boss room's walls when they spawn.
+const BOSS_ROOM_SPAWN_INSET = 100.0
 # Boss fights happen in a confined room sized to ONE SCREENFUL at the standard
 # gameplay zoom. The camera LOCKS STATIC on BOSS_ARENA_CENTER (does not follow
 # the player) — the whole room fits on screen, so no scrolling reveals the outer
@@ -325,6 +335,21 @@ const BOSS_HEALTH_2P_MULTIPLIER = 1.75
 # on-screen.
 const BOSS_ARENA_CENTER = Vector2(2650, 1810)
 const BOSS_ARENA_SIZE = Vector2(2380, 1280)
+# How long the wave intro text shows before the wave goes live.
+const WAVE_INTRO_SECONDS = 2.4
+# The least time sharks hold in position before the wave goes live
+# and they get control (the intro is extended if they arrive late).
+const WAVE_START_PAUSE_SECONDS = 0.5
+# Wave start: sharks begin off-screen below the bottom door (deep enough that the
+# screen has mostly faded in before they appear) and swim up through it in single
+# file, this far apart. The boss room's door is higher up, so it has its own start.
+const SWIM_IN_START_Y = 3000.0
+const BOSS_SWIM_IN_START_Y = 2750.0
+const SWIM_IN_SPACING = 200.0
+# Slower than PLAYER_SPEED: the boss room's swim is short, so it would flash past.
+const BOSS_SWIM_IN_SPEED = 400.0
+# How far above the door a shark must be before it heads for its marker.
+const SWIM_IN_DOOR_CLEARANCE = 140.0
 # The boss patrols across the top of the box; players rest in the lower third.
 # Actual patrol X bounds are derived from the box in Boss.gd.
 const BOSS_SPAWN_POSITION = Vector2(2650, 1560)

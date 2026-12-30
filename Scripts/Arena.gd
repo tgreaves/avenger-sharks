@@ -65,6 +65,7 @@ const DOOR_CLOSED_L := Vector2i(6, 6)
 const DOOR_CLOSED_R := Vector2i(7, 6)
 # The door occupies these two columns in the top/bottom walls (matches the arena).
 const DOOR_COLS := [31, 32]
+const ARENA_BOTTOM_DOOR_ROW := 33
 
 @onready var walls_layer: TileMapLayer = $Walls
 
@@ -124,6 +125,15 @@ func close_boss_gap():
 	var bottom = _boss_box_tiles["bottom"]
 	_set_boss_wall(Vector2i(DOOR_COLS[0], bottom), DOOR_CLOSED_L, false)
 	_set_boss_wall(Vector2i(DOOR_COLS[1], bottom), DOOR_CLOSED_R, false)
+
+
+# World position of the bottom door (centre of the 2-tile gap) the sharks swim in
+# through: the boss room's own on a boss wave, otherwise the arena's.
+func bottom_door_position() -> Vector2:
+	var row = _boss_box_tiles["bottom"] if _boss_room_active else ARENA_BOTTOM_DOOR_ROW
+	var a = get_position_from_tilemap(Vector2i(DOOR_COLS[0], row))
+	var b = get_position_from_tilemap(Vector2i(DOOR_COLS[1], row))
+	return (a + b) / 2.0
 
 
 # World position of the boss room's top door (centre of the 2-tile door), used
