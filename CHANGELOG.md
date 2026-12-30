@@ -29,6 +29,7 @@
 	* Fixed a crash at wave end if the survival timer expired with no enemies on screen.
 	* OPTIONS: fixed the oversized ENABLE HAPTICS button (a stray line break made its row taller than the others).
 	* Fixed a crash when a boss projectile struck the boss room's exit marker.
+	* Steam: fixed a startup error caused by a callback GodotSteam no longer provides.
 	* Boss waves: the larger bosses (bee, snake) could get stuck against a side wall while pacing instead of turning around. They now reverse on wall contact.
 	* Boss waves: aligned the boss collision shapes (bee and necromancer) to their bodies so shots register on the creature rather than the empty water around it.
 		* A shark caught mid-SWIM SURGE (dash) when a wave ended could get stuck in the dash and fail to hunt the key; the dash is now cleared cleanly at wave end.
@@ -37,8 +38,8 @@
 		* Two-player waves: the two sharks now spawn symmetrically about the centre (previously player 1 sat on the centre and player 2 was offset to the right) — most noticeable in the boss room, where the camera is locked.
 		* Two-player HUD: player 2's upgrade list is now aligned with player 1's (same top and height) instead of sitting lower with a gap below the score.
 * Platform:
-	* Godot upgrade to 4.7.stable.
-	* Steam: GodotSteam GDExtension upgraded to 4.20.
+	* Godot upgrade to 4.8.stable.
+	* Steam: GodotSteam GDExtension upgraded to 4.24.
 * Misc:
 	* [INTERNAL] Arena migrated from the deprecated TileMap node to TileMapLayer nodes.
 	* [INTERNAL] Cleared GDScript analyzer warnings (unused/shadowing locals and parameters).

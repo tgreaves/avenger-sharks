@@ -89,7 +89,8 @@ func _ready():
 		SteamClient.SteamEngine.overlay_toggled.connect(_on_steam_overlay_toggled)
 		SteamClient.SteamEngine.input_device_connected.connect(_on_steam_input_device_connected)
 		SteamClient.SteamEngine.input_device_disconnected.connect(_on_steam_input_device_disconnected)
-		SteamClient.SteamEngine.current_stats_received.connect(_on_steam_stats_ready)
+		# Steam has stats ready before launch; GodotSteam 4.12 dropped the callback.
+		_on_steam_stats_ready()
 
 	Storage.load_config()
 
@@ -2202,7 +2203,7 @@ func _on_wave_time_left_timer_timeout():
 		wave_end()
 
 
-func _on_steam_stats_ready(_game: int, _result: int, _user: int) -> void:
+func _on_steam_stats_ready() -> void:
 	Logging.log_entry("Steam stats / achievements now available.")
 
 	if constants.DEV_WIPE_ACHIEVEMENTS:
